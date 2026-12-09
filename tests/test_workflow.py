@@ -193,6 +193,29 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("two events in the same turn", calls["review:a:adversary:L0r0"]["prompt"])
         self.assertNotIn("two events in the same turn", calls["review:a:conformance:L0r0"]["prompt"])
 
+    def test_an_escalated_step_is_reviewed_by_its_own_adversary_not_the_starting_tiers(self):
+        # plan.py chooses the adversary per tier: tier 2 (sonnet) is reviewed by opus, tier 3 (opus) by sonnet.
+        flow = args(task("a", lenses=()))
+        flow["tasks"][0]["risk"] = ["async"]
+        flow["tasks"][0]["chain"][0]["lenses"] = [{"key": "adversary", "model": "opus", "effort": "high"}]
+        flow["tasks"][0]["chain"][1]["lenses"] = [{"key": "adversary", "model": "sonnet", "effort": "xhigh"}]
+        flow["tasks"][0]["lenses"] = flow["tasks"][0]["chain"][0]["lenses"]
+        responses = {f"review:a:adversary:L0r{r}": [fail(defect(file=f"src/{r}.txt"))] for r in range(3)}
+        out = self.run_flow(flow, responses)
+        calls = {c["label"]: c for c in out["calls"]}
+        self.assertEqual((calls["impl:a:L0"]["model"], calls["review:a:adversary:L0r0"]["model"]), ("sonnet", "opus"))
+        self.assertEqual((calls["impl:a:L1"]["model"], calls["review:a:adversary:L1r0"]["model"]), ("opus", "sonnet"))
+        self.assertEqual(calls["review:a:adversary:L1r0"]["effort"], "xhigh")
+        result = self.by_id(out)["a"]
+        self.assertEqual((result["status"], result["tier"]), ("PASS", 3))
+        self.assertEqual(result["reviews"], [{"lens": "adversary", "model": "sonnet", "verdict": "PASS", "defects": 0}])
+
+    def test_a_step_without_its_own_lenses_falls_back_to_the_tasks(self):
+        out = self.run_flow(args(task("a", risky=True)), {f"review:a:adversary:L0r{r}": [fail(defect(file=f"src/{r}.txt"))] for r in range(3)})
+        calls = {c["label"]: c for c in out["calls"]}
+        self.assertEqual(calls["review:a:adversary:L1r0"]["model"], "sonnet")
+        self.assertEqual(self.by_id(out)["a"]["status"], "PASS")
+
     def test_a_task_without_lenses_passes_on_its_green_gate(self):
         out = self.run_flow(args(task("a", lenses=())))
         self.assertEqual(self.labels(out), ["impl:a:L0", "gate:a:L0r0", "finish:a"])

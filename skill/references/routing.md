@@ -121,3 +121,6 @@ orchestrator at `high` loses nothing observable against `xhigh`.
 11. Closed in 0.11.0: the adversary reviews at the review effort of the tier that runs its model
     (sonnet: `xhigh`), so its spawn always names a level. Whether a lower level finds the same
     defects is not measured.
+12. Closed in 0.12.0: a risky task that escalates chooses its adversary again at every tier, so a
+    tier 2 task that moves to opus is reviewed by sonnet, not by opus. Before, the lenses came from
+    the starting tier only (the known gap in `evals/results/2026-12-09-review-once.md`).

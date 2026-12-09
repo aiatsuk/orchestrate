@@ -2,6 +2,18 @@
 
 All notable changes to the skill. The format follows Keep a Changelog; versions follow semantic versioning.
 
+## [0.12.0] - 2026-12-10
+
+A risky task's adversary is chosen again for every tier it escalates to.
+
+### Fixed
+- `plan.py workflow-args` gives every chain step its own `lenses`, worked out for that step's tier
+  and a reviewer tier not below it; the loop reviews each step with that step's lenses and falls
+  back to the task's `lenses` when a step names none. A risky tier 2 task that escalates to opus is
+  now reviewed by the sonnet adversary instead of the opus one chosen at tier 2, so no tier is
+  reviewed by its own implementer's model. The task's `lenses` stay the first step's, and the
+  authority contract is unchanged (one step, the task's `lenses`).
+
 ## [0.11.0] - 2026-12-09
 
 Each task is decided by its gate, the whole change gets one review, and every agent names its effort.
