@@ -49,6 +49,10 @@ and opened a task for it.
 
 ## Configuration decisions after the runs
 
+- 0.11.0: the gate decides each task; one review of the integrated diff, tier 3 at its review
+  effort, checks the whole change; risky tasks keep one adversary reviewer, and the tie-break is
+  gone. Every spawn carries an effort, the adversary at the review effort of the tier that runs its
+  model. Evidence and what is still unmeasured: `evals/results/2026-12-09-review-once.md`.
 - 0.10.0: the orchestrator runs on the session's model at `high` (frontmatter `model: inherit`).
   A skill's pin lasts one turn, so the 0.9.0 pin to opus covered only the planning turn, and on a
   fable session it moved that turn one tier down and re-wrote the conversation's cache on the way
@@ -114,5 +118,6 @@ orchestrator at `high` loses nothing observable against `xhigh`.
 10. A tier 2 reviewer for tier 1 and 2 work at `high`: at the corrected price (sonnet's cache reads
     are half of opus's) it halves the largest cost of a run, if it still finds the defects the
     tier 3 reviewer found in the 2026-09-13 and 2026-10-24 cells.
-11. A named effort for the adversary (sonnet, effort unset): off the session's model the level it
-    runs at is not documented, so the lens is not reproducible until it names one.
+11. Closed in 0.11.0: the adversary reviews at the review effort of the tier that runs its model
+    (sonnet: `xhigh`), so its spawn always names a level. Whether a lower level finds the same
+    defects is not measured.

@@ -14,8 +14,10 @@ HARNESS = REPO / "tests" / "workflow_harness.js"
 NODE = shutil.which("node")
 
 
-def task(tid, *, deps=(), scaffold=None, risky=False, chain=("sonnet", "opus")):
-    lenses = [{"key": "conformance", "model": "opus", "effort": None}]
+def task(tid, *, deps=(), scaffold=None, risky=False, chain=("sonnet", "opus"), lenses=("conformance",)):
+    # The loop runs whatever lenses a task names; plan.py names none for an ordinary task and the
+    # adversary for a risky one. One conformance lens here exercises the review mechanics.
+    lenses = [{"key": key, "model": "opus", "effort": None} for key in lenses]
     if risky:
         lenses.append({"key": "adversary", "model": "sonnet", "effort": None})
     return {
@@ -25,7 +27,7 @@ def task(tid, *, deps=(), scaffold=None, risky=False, chain=("sonnet", "opus")):
         "risk": ["async"] if risky else [], "gate_label_prefix": f"task-{tid}", "spec_sha256": f"sha-of-{tid}",
         "start_head": f"base-{tid}" if (scaffold if scaffold is not None else deps) else f"head-{tid}", "worktree_id": f"wt-id-{tid}",
         "chain": [{"tier": 2 + i, "model": m, "effort": None} for i, m in enumerate(chain)],
-        "lenses": lenses, "confirm": {"model": "opus", "effort": None}, "patch": f"/run/patches/task-{tid}.patch",
+        "lenses": lenses, "patch": f"/run/patches/task-{tid}.patch",
     }
 
 
@@ -38,7 +40,7 @@ def args(*tasks, agent_types=True):
         "utility": {"model": "haiku", "effort": "low"},
         "agent_types": names if agent_types else {"implementer": None, "reviewer": None},
         "role_text": {"implementer": "" if agent_types else "IMPLEMENTER ROLE TEXT", "reviewer": "" if agent_types else "REVIEWER ROLE TEXT"},
-        "schemas": {k: {"type": "object", "properties": {}} for k in ("report", "verdict", "gate", "finish", "scaffold", "confirm")},
+        "schemas": {k: {"type": "object", "properties": {}} for k in ("report", "verdict", "gate", "finish", "scaffold")},
         "adversary_variations": ["two events in the same turn", "duplicate delivery"],
         "tasks": list(tasks),
     }
@@ -191,26 +193,26 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("two events in the same turn", calls["review:a:adversary:L0r0"]["prompt"])
         self.assertNotIn("two events in the same turn", calls["review:a:conformance:L0r0"]["prompt"])
 
-    def test_disagreement_goes_to_a_tie_break_that_can_refute(self):
-        out = self.run_flow(args(task("a", risky=True)), {
-            "review:a:adversary:L0r0": [fail(defect())],
-            "confirm:a:L0r0": [{"defects": [{"index": 0, "confirmed": False, "evidence": "handled by the guard"}]}],
-        })
-        self.assertEqual(self.by_id(out)["a"]["status"], "PASS")
-        self.assertNotIn("rework:a:L0r1", self.labels(out))
+    def test_a_task_without_lenses_passes_on_its_green_gate(self):
+        out = self.run_flow(args(task("a", lenses=())))
+        self.assertEqual(self.labels(out), ["impl:a:L0", "gate:a:L0r0", "finish:a"])
+        result = self.by_id(out)["a"]
+        self.assertEqual((result["status"], result["reviews"]), ("PASS", []))
 
-    def test_confirmed_or_unanswered_defect_goes_to_rework(self):
-        out = self.run_flow(args(task("a", risky=True)), {
-            "review:a:adversary:L0r0": [fail(defect())],
-            "confirm:a:L0r0": [{"defects": []}],
-        })
+    def test_a_task_without_lenses_still_reworks_a_red_gate(self):
+        out = self.run_flow(args(task("a", lenses=())), {"gate:a:L0r0": [red_gate()]})
+        self.assertEqual(self.labels(out), ["impl:a:L0", "gate:a:L0r0", "rework:a:L0r1", "gate:a:L0r1", "finish:a"])
+
+    def test_one_failing_lens_goes_to_rework_without_a_tie_break(self):
+        out = self.run_flow(args(task("a", risky=True)), {"review:a:adversary:L0r0": [fail(defect())]})
+        self.assertFalse(any(label.startswith("confirm:") for label in self.labels(out)))
         self.assertIn("rework:a:L0r1", self.labels(out))
+        self.assertEqual(self.by_id(out)["a"]["status"], "PASS")
 
     def test_both_lenses_failing_needs_no_tie_break(self):
         out = self.run_flow(args(task("a", risky=True)), {
             "review:a:adversary:L0r0": [fail(defect())], "review:a:conformance:L0r0": [fail(defect(file="src/x.txt"))],
         })
-        self.assertNotIn("confirm:a:L0r0", self.labels(out))
         rework = next(c["prompt"] for c in out["calls"] if c["label"] == "rework:a:L0r1")
         self.assertIn("src/x.txt", rework)
         self.assertIn("src/a.txt", rework)
@@ -412,11 +414,8 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn("- check a", calls["review:a:adversary:L0r0"]["prompt"])
 
     def test_review_prompts_carry_the_staged_tree_and_the_spec_hash(self):
-        out = self.run_flow(args(task("a", risky=True)), {
-            "review:a:adversary:L0r0": [fail(defect())],
-            "confirm:a:L0r0": [{"defects": [{"index": 0, "confirmed": False, "evidence": "handled"}]}],
-        })
-        for label in ("review:a:conformance:L0r0", "review:a:adversary:L0r0", "confirm:a:L0r0"):
+        out = self.run_flow(args(task("a", risky=True)))
+        for label in ("review:a:conformance:L0r0", "review:a:adversary:L0r0"):
             prompt = next(c["prompt"] for c in out["calls"] if c["label"] == label)
             self.assertIn("staged tree tree-a", prompt)
             self.assertIn("sha256 sha-of-a", prompt)

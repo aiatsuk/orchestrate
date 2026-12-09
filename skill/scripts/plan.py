@@ -24,7 +24,8 @@ exist. Plan format:
 
   `spec` is relative to `run_dir` unless absolute. `scope` holds literal repo-relative paths (a
   trailing `/` is dropped). `reviewer_tier` defaults to the harness's `reviewer_default_tier` in
-  routing.json and may not be below `tier`. `depends_on` and `risk` default to []. Tasks whose
+  routing.json and may not be below `tier`; a risky task's adversary moves to that tier when the
+  adversary model is the implementer's. `depends_on` and `risk` default to []. Tasks whose
   scopes overlap (equal paths, or one a directory prefix of the other) must be ordered by the
   dependency graph. A gate command is one line: no newline, carriage return or NUL. Each task's
   effective worktree (the override, or `<worktree_parent>/<branch_prefix with / as ->-<id>`) must
@@ -34,11 +35,11 @@ exist. Plan format:
 `render` prints the plan table in topological order and a cost line (Markdown).
 
 `workflow-args` prints the arguments of the execution loop (schema `orchestrate-execute-args/v1`):
-version, harness, run_dir, repo, base, scripts, reviewer_brief, limits, utility, agent_types,
-role_text, schemas, adversary_variations and the tasks in topological order, each with its
+version, harness, run_dir, repo, base, scripts, reviewer_brief, limits, utility, final_review
+(the model and effort of the one review of the integrated diff), agent_types, role_text, schemas, adversary_variations and the tasks in topological order, each with its
 worktree, branch, spec (absolute), spec_sha256 (a missing spec file is an error), scope,
 depends_on, scaffold_from (all transitive dependencies in topological order), gate, risk, chain,
-lenses, confirm, patch and gate_label_prefix. Every task that will run (not `done`) also gets
+lenses (empty unless a risky tag asks for the adversary), patch and gate_label_prefix. Every task that will run (not `done`) also gets
 `start_head`, its worktree's HEAD at this moment, and `worktree_id` (see `worktree_id()` for
 the bytes hashed), so the worktree must already exist: prepare the worktrees first.
 `--only ID` (repeatable) reruns part of a plan: the selected tasks are emitted as usual, every
@@ -116,7 +117,7 @@ def has_reference(text: str) -> bool:
     return False
 TIERS = (1, 2, 3)
 STATUSES = ("PASS", "ESCALATE", "BLOCKED", "SKIPPED")
-SCHEMA_NAMES = ("report", "verdict", "gate", "finish", "scaffold", "confirm")
+SCHEMA_NAMES = ("report", "verdict", "gate", "finish", "scaffold")
 ROLES = {"implementer": "orchestrate-implementer", "reviewer": "orchestrate-reviewer"}
 DEFAULT_SKILL_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_AGENTS_DIR = "~/.claude/agents"
@@ -550,17 +551,43 @@ def chain_for(harness_routing: dict, tier: int) -> list[dict]:
     return [{"tier": t, **_step(harness_routing, t)} for t in range(tier, 4)]
 
 
-def lenses_for(harness_routing: dict, routing: dict, reviewer_tier: int, risk: list[str]) -> list[dict]:
-    conformance = _lens(harness_routing, reviewer_tier)
-    lenses = [{"key": "conformance", **conformance}]
+def _review_effort_of(harness_routing: dict, model: str):
+    """The review level of the lowest tier that runs `model`; tier 3's when no tier runs it."""
+    for tier in ("1", "2", "3"):
+        if harness_routing["tiers"][tier]["model"] == model:
+            return _lens(harness_routing, int(tier))["effort"]
+    return _lens(harness_routing, 3)["effort"]
+
+
+def adversary_lens(harness_routing: dict, tier: int, reviewer_tier: int) -> dict:
+    """The adversary reviewer of a risky task.
+
+    It runs on the routing table's adversary model, never on the implementer's: when the two are the
+    same it moves to the reviewer tier, or to tier 2 when that tier is the implementer's model too.
+    An adversary without a named effort reviews at the level of the tier that runs its model, so the
+    spawn always carries an explicit effort.
+    """
+    entry = harness_routing["adversary"]
+    lens = {"model": entry["model"], "effort": entry.get("effort") or _review_effort_of(harness_routing, entry["model"])}
+    implementer = _step(harness_routing, tier)["model"]
+    if lens["model"] == implementer:
+        lens = _lens(harness_routing, reviewer_tier)
+        if lens["model"] == implementer:
+            lens = _lens(harness_routing, 2 if tier != 2 else 3)
+    return lens
+
+
+def lenses_for(harness_routing: dict, routing: dict, tier: int, reviewer_tier: int, risk: list[str]) -> list[dict]:
+    """Per-task reviewers. The gate decides an ordinary task, so it has none; a task with a risky tag
+    gets one adversary reviewer. The whole change gets one final review (`final_review`)."""
     if set(risk) & set(routing.get("risky_tags", [])):
-        adversary = harness_routing["adversary"]
-        adversary = {"model": adversary["model"], "effort": adversary.get("effort")}
-        if adversary["model"] == conformance["model"]:
-            top = _lens(harness_routing, 3)
-            adversary = _lens(harness_routing, 2) if conformance["model"] == top["model"] else top
-        lenses.append({"key": "adversary", **adversary})
-    return lenses
+        return [{"key": "adversary", **adversary_lens(harness_routing, tier, reviewer_tier)}]
+    return []
+
+
+def final_review(harness_routing: dict) -> dict:
+    """The one review of the integrated diff: tier 3 at its review level."""
+    return _lens(harness_routing, 3)
 
 
 # ---------------------------------------------------------------- render
@@ -576,19 +603,19 @@ def _code(value: str) -> str:
 def render(plan: dict, info: dict, routing: dict) -> str:
     harness_routing = routing[plan["harness"]]
     by_id = {t["id"]: t for t in info["tasks"]}
-    lines = ["| # | Task | Scope | Tier | Depends on | Gate | Reviewer tier |",
-             "|---|------|-------|------|------------|------|---------------|"]
+    lines = ["| # | Task | Scope | Tier | Depends on | Gate | Task check |",
+             "|---|------|-------|------|------------|------|------------|"]
     implementers: dict[int, int] = {}
-    reviewers: dict[int, int] = {}
     adversaries = 0
     for tid in info["order"]:
         t = by_id[tid]
+        lenses = lenses_for(harness_routing, routing, t["tier"], t["reviewer_tier"], t["risk"])
+        check = "gate + adversary (" + lenses[0]["model"] + ")" if lenses else "gate"
         lines.append("| " + " | ".join(_cell(c) for c in (
             tid, t["title"], ", ".join(_code(p) for p in t["scope"]), t["tier"],
-            ", ".join(t["depends_on"]) or "-", "; ".join(_code(g) for g in t["gate"]), t["reviewer_tier"])) + " |")
+            ", ".join(t["depends_on"]) or "-", "; ".join(_code(g) for g in t["gate"]), check)) + " |")
         implementers[t["tier"]] = implementers.get(t["tier"], 0) + 1
-        reviewers[t["reviewer_tier"]] = reviewers.get(t["reviewer_tier"], 0) + 1
-        if len(lenses_for(harness_routing, routing, t["reviewer_tier"], t["risk"])) > 1:
+        if lenses:
             adversaries += 1
 
     def per_tier(counts: dict[int, int]) -> str:
@@ -596,8 +623,9 @@ def render(plan: dict, info: dict, routing: dict) -> str:
                          for tier in sorted(counts))
 
     lines.append("")
-    lines.append(f"Cost: implementers {per_tier(implementers)}; reviewers {per_tier(reviewers)}; "
-                 f"adversary reviewers x{adversaries}.")
+    final = final_review(harness_routing)
+    lines.append(f"Cost: implementers {per_tier(implementers)}; adversary reviewers x{adversaries}; "
+                 f"one final review ({final['model']}, {final['effort']}).")
     return "\n".join(lines) + "\n"
 
 
@@ -733,7 +761,7 @@ def workflow_args(plan: dict, info: dict, routing: dict, skill_dir: Path, agents
     tasks = []
     for tid in emitted:
         t = by_id[tid]
-        lenses = lenses_for(harness_routing, routing, t["reviewer_tier"], t["risk"])
+        lenses = lenses_for(harness_routing, routing, t["tier"], t["reviewer_tier"], t["risk"])
         tasks.append({
             "id": tid,
             "title": t["title"],
@@ -748,7 +776,6 @@ def workflow_args(plan: dict, info: dict, routing: dict, skill_dir: Path, agents
             "risk": t["risk"],
             "chain": chain_for(harness_routing, t["tier"]),
             "lenses": lenses,
-            "confirm": {"model": lenses[0]["model"], "effort": lenses[0]["effort"]},
             "patch": os.path.join(run_dir, "patches", f"task-{tid}.patch"),
             "gate_label_prefix": f"task-{tid}",
         })
@@ -779,6 +806,7 @@ def workflow_args(plan: dict, info: dict, routing: dict, skill_dir: Path, agents
         "reviewer_brief": os.path.join(run_dir, "reviewer-brief.md"),
         "limits": {"rework_rounds": routing["rework_rounds"]},
         "utility": harness_routing.get("utility"),
+        "final_review": final_review(harness_routing),
         "agent_types": agent_types,
         "role_text": role_text,
         "schemas": schemas,

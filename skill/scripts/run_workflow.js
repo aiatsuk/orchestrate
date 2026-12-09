@@ -25,7 +25,7 @@ budget. --args is the JSON printed by \`plan.py workflow-args\` for a codex plan
 agent(prompt, opts) is mapped by its label \`kind:task-id:...\`, the task looked up in args.tasks:
   impl, rework      codex exec in the task worktree, sandbox workspace-write, implementer role;
                     the repository's common Git directory is added with --add-dir so staging works
-  review, confirm   codex exec in the task worktree, sandbox read-only, reviewer role
+  review            codex exec in the task worktree, sandbox read-only, reviewer role
   gate, finish,     relays, never sent to codex: the last line of the prompt must be
   scaffold          \`<args.scripts.python> '<args.scripts.task>' <kind> ...\` with plain or
                     single-quoted words only; it runs here with bash -c in the task worktree
@@ -91,7 +91,6 @@ const KINDS = {
   impl: { sandbox: 'workspace-write', role: 'implementer' },
   rework: { sandbox: 'workspace-write', role: 'implementer' },
   review: { sandbox: 'read-only', role: 'reviewer' },
-  confirm: { sandbox: 'read-only', role: 'reviewer' },
 }
 const ROLE_NAMES = { implementer: 'orchestrate-implementer', reviewer: 'orchestrate-reviewer' }
 const ROLE_DIR = path.join(__dirname, '..', 'codex', 'agents')

@@ -75,6 +75,24 @@ class AuthorityWorkflowTests(unittest.TestCase):
         self.assertIn("'python3' '/plugin/scripts/workflow_steps.py' '--run' '/runroot' prepare --task 'a'", self.prompt(out, "prepare:a"))
         self.assertIn("gate --task 'a' --label 'task-a-r0'", self.prompt(out, "gate:a:L0r0"))
 
+    def test_a_task_without_lenses_goes_from_a_green_gate_to_the_authoritys_finish(self):
+        out = self.run_flow(args(task("a", lenses=())))
+        self.assertEqual(self.labels(out), ["prepare:a", "dispatch:a:r0", "impl:a:L0", "collect:a:r0", "gate:a:L0r0", "finish:a"])
+        res = self.result(out, "a")
+        self.assertEqual((res["status"], res["reviews"]), ("PASS", []))
+
+    def test_a_finish_the_authority_refuses_for_a_task_without_lenses_blocks(self):
+        out = self.run_flow(args(task("a", lenses=())), {"finish:a": [{"blocked": "task a needs a review: it carries a risky tag"}]})
+        res = self.result(out, "a")
+        self.assertEqual(res["status"], "BLOCKED")
+        self.assertIn("needs a review", res["reason"])
+
+    def test_a_red_gate_without_lenses_still_goes_back_through_the_authority(self):
+        out = self.run_flow(args(task("a", lenses=())), {"gate:a:L0r0": [red_gate()]})
+        self.assertEqual(self.labels(out)[:8], ["prepare:a", "dispatch:a:r0", "impl:a:L0", "collect:a:r0", "gate:a:L0r0",
+                                                "return:a:r0", "dispatch:a:r1", "rework:a:L0r1"])
+        self.assertEqual(self.labels(out)[-1], "finish:a")
+
     def test_no_model_is_pinned_when_the_authority_names_none(self):
         out = self.run_flow(args(task("a")))
         self.assertTrue(all(c.get("model") is None and c.get("effort") is None for c in out["calls"]))

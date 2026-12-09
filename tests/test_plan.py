@@ -381,14 +381,14 @@ class RenderTests(TempDirCase):
         proc = run_plan("render", self.write(plan))
         self.assertEqual(proc.returncode, 0, proc.stdout)
         lines = proc.stdout.splitlines()
-        self.assertEqual(lines[0], "| # | Task | Scope | Tier | Depends on | Gate | Reviewer tier |")
+        self.assertEqual(lines[0], "| # | Task | Scope | Tier | Depends on | Gate | Task check |")
         rows = [line for line in lines[2:] if line.startswith("| ")]
         self.assertEqual([row.split(" | ")[0] for row in rows], ["| a", "| c", "| b"])
-        self.assertIn("| a | first \\| one | `src/a.txt` | 1 | - | `true` | 2 |", lines)
-        self.assertIn("| b | task b | `src/b.txt` | 2 | a | `pytest -q \\| tail -1` | 3 |", lines)
+        self.assertIn("| a | first \\| one | `src/a.txt` | 1 | - | `true` | gate |", lines)
+        self.assertIn("| b | task b | `src/b.txt` | 2 | a | `pytest -q \\| tail -1` | gate + adversary (opus) |", lines)
         m1, m2, m3 = (model("claude", tier) for tier in (1, 2, 3))
         self.assertEqual(lines[-1], f"Cost: implementers tier 1 ({m1}) x1, tier 2 ({m2}) x1, tier 3 ({m3}) x1; "
-                                    f"reviewers tier 2 ({m2}) x1, tier 3 ({m3}) x2; adversary reviewers x1.")
+                                    f"adversary reviewers x1; one final review ({m3}, high).")
 
     def test_render_refuses_an_invalid_plan(self):
         proc = run_plan("render", self.write(make_plan(self.root, task("a", depends_on=["a"]))))
@@ -421,7 +421,8 @@ class WorkflowArgsTests(TempDirCase):
         self.assertEqual(out["limits"], {"rework_rounds": ROUTING["rework_rounds"]})
         self.assertEqual(out["utility"], ROUTING["claude"]["utility"])
         self.assertEqual(out["adversary_variations"], ROUTING["adversary_variations"])
-        self.assertEqual(sorted(out["schemas"]), sorted(["report", "verdict", "gate", "finish", "scaffold", "confirm"]))
+        self.assertEqual(out["final_review"], review_step("claude", 3))
+        self.assertEqual(sorted(out["schemas"]), sorted(["report", "verdict", "gate", "finish", "scaffold"]))
         for name, schema in out["schemas"].items():
             self.assertEqual(schema, json.loads((SCHEMAS / f"{name}.schema.json").read_text()))
 
@@ -463,68 +464,72 @@ class WorkflowArgsTests(TempDirCase):
         self.assertEqual(tasks["a"]["chain"], [{"tier": tier, **step("claude", tier)} for tier in (1, 2, 3)])
         self.assertEqual(tasks["c"]["chain"], [{"tier": 3, **step("claude", 3)}])
 
-    def test_lenses_without_and_with_risky_tags(self):
-        plan = make_plan(self.root, task("safe", risk=["docs", "ui"]), task("risky", risk=["docs", "async"]))
+    def test_only_risky_tasks_get_a_lens_and_it_is_the_adversary(self):
+        plan = make_plan(self.root, task("safe", risk=["docs", "ui"]), task("risky", tier=3, risk=["docs", "async"]))
         tasks = self.by_id(self.args_for(plan))
-        self.assertNotEqual(adversary("claude")["model"], model("claude", 3))  # the routing this case relies on
-        self.assertEqual(tasks["safe"]["lenses"], [lens("conformance", "claude", 3)])
-        self.assertEqual(tasks["risky"]["lenses"], [lens("conformance", "claude", 3), adversary("claude")])
-        self.assertEqual(tasks["risky"]["confirm"], review_step("claude", 3))
+        self.assertEqual(adversary("claude")["model"], "sonnet")  # the routing this case relies on
+        self.assertEqual(tasks["safe"]["lenses"], [])
+        # A named effort is absent, so the adversary reviews at the review effort of sonnet's tier.
+        self.assertEqual(tasks["risky"]["lenses"], [{"key": "adversary", "model": "sonnet", "effort": "xhigh"}])
+        for entry in tasks.values():
+            self.assertNotIn("confirm", entry)
 
-    def test_adversary_moves_off_the_conformance_model(self):
-        self.assertEqual(adversary("claude")["model"], model("claude", 2))  # the routing this case relies on
-        tasks = self.by_id(self.args_for(make_plan(self.root, task("a", reviewer_tier=2, risk=["security"]))))
-        self.assertEqual(tasks["a"]["lenses"], [lens("conformance", "claude", 2), lens("adversary", "claude", 3)])
-        self.assertEqual(tasks["a"]["confirm"], review_step("claude", 2))
+    def test_adversary_moves_off_the_implementers_model(self):
+        # Tier 2 implements on sonnet, the adversary's model: it moves to the reviewer tier.
+        tasks = self.by_id(self.args_for(make_plan(self.root, task("a", tier=2, risk=["security"]),
+                                                   task("b", tier=3, risk=["data"]))))
+        self.assertEqual(tasks["a"]["lenses"], [lens("adversary", "claude", 3)])
+        self.assertEqual(tasks["b"]["lenses"], [{"key": "adversary", "model": "sonnet", "effort": "xhigh"}])
 
-    def test_adversary_equal_to_tier_three_conformance_uses_tier_two(self):
+    def test_a_reviewer_tier_on_the_implementers_model_moves_the_adversary_one_tier_more(self):
+        tasks = self.by_id(self.args_for(make_plan(self.root, task("a", tier=2, reviewer_tier=2, risk=["data"]))))
+        self.assertEqual(tasks["a"]["lenses"], [lens("adversary", "claude", 3)])
         skill = self.root / "skill"
         shutil.copytree(SKILL, skill)
         routing = copy.deepcopy(ROUTING)
         routing["claude"]["adversary"] = step("claude", 3)
         (skill / "routing.json").write_text(json.dumps(routing))
-        tasks = self.by_id(self.args_for(make_plan(self.root, task("a", risk=["data"])), skill_dir=skill))
-        self.assertEqual(tasks["a"]["lenses"], [lens("conformance", "claude", 3), lens("adversary", "claude", 2)])
+        tasks = self.by_id(self.args_for(make_plan(self.root, task("a", tier=3, risk=["data"])), skill_dir=skill))
+        self.assertEqual(tasks["a"]["lenses"], [lens("adversary", "claude", 2)])
         out = self.args_for(make_plan(self.root, task("a")), skill_dir=skill)
         self.assertEqual(out["scripts"]["task"], str(skill / "scripts" / "task.py"))
 
     def test_codex_lenses_and_efforts(self):
-        plan = make_plan(self.root, task("a", risk=["migration"]), task("b", reviewer_tier=2, risk=["concurrency"]), harness="codex")
+        plan = make_plan(self.root, task("a", risk=["migration"]), task("b", tier=3, risk=["concurrency"]), task("c"),
+                         harness="codex")
         out = self.args_for(plan)
         tasks = self.by_id(out)
         self.assertEqual(adversary("codex")["model"], model("codex", 2))  # the routing this case relies on
-        self.assertEqual(tasks["a"]["lenses"], [lens("conformance", "codex", 3), adversary("codex")])
-        self.assertEqual(tasks["b"]["lenses"], [lens("conformance", "codex", 2), lens("adversary", "codex", 3)])
+        self.assertEqual(tasks["a"]["lenses"], [lens("adversary", "codex", 3)])
+        self.assertEqual(tasks["b"]["lenses"], [adversary("codex")])
+        self.assertEqual(tasks["c"]["lenses"], [])
         self.assertEqual(tasks["a"]["chain"][0], {"tier": 2, **step("codex", 2)})
+        self.assertEqual(out["final_review"], review_step("codex", 3))
         self.assertIsNone(out["utility"])
 
-    def test_claude_tiers_carry_their_efforts_into_chains_and_lenses(self):
-        self.assertEqual([ROUTING["claude"]["tiers"][t]["effort"] for t in "123"], ["medium", "high", "medium"])
-        plan = make_plan(self.root, task("a", tier=1, reviewer_tier=2), task("b", tier=3, risk=["data"]))
-        tasks = self.by_id(self.args_for(plan))
-        self.assertEqual(tasks["a"]["chain"][0], {"tier": 1, "model": "haiku", "effort": "medium"})
-        self.assertEqual(tasks["a"]["lenses"], [lens("conformance", "claude", 2)])
-        self.assertEqual(tasks["b"]["chain"], [{"tier": 3, "model": "opus", "effort": "medium"}])
-        self.assertEqual(tasks["b"]["lenses"], [lens("conformance", "claude", 3), adversary("claude")])
+    def test_every_step_and_lens_names_a_model_and_an_effort(self):
+        # A spawn without an effort runs at the session's level; the args must never leave one out.
+        for harness in ("claude", "codex"):
+            plan = make_plan(self.root, task("a", tier=1), task("b", tier=2, risk=["data"]),
+                             task("c", tier=3, risk=["security"]), task("d"), harness=harness)
+            out = self.args_for(plan)
+            items = [out["final_review"]] + [i for t in out["tasks"] for i in [*t["chain"], *t["lenses"]]]
+            for item in items:
+                with self.subTest(harness=harness, item=item):
+                    self.assertTrue(item["model"])
+                    self.assertTrue(item["effort"])
+                    self.assertNotIn("review_effort", item)
 
-    def test_a_tier_reviews_at_its_review_effort_and_implements_at_its_effort(self):
-        # The implementer levels were measured against reviewers at these levels; a reviewer must not
-        # follow an implementer's level down.
-        plan = make_plan(self.root, task("a", tier=1, reviewer_tier=2), task("b", tier=2),
-                         task("c", tier=3, risk=["data"]), harness="claude")
+    def test_claude_tiers_carry_their_efforts_and_the_final_review_its_review_effort(self):
+        self.assertEqual([ROUTING["claude"]["tiers"][t]["effort"] for t in "123"], ["medium", "high", "medium"])
+        plan = make_plan(self.root, task("a", tier=1, reviewer_tier=2), task("b", tier=2), task("c", tier=3))
         out = self.args_for(plan)
         tasks = self.by_id(out)
+        self.assertEqual(tasks["a"]["chain"][0], {"tier": 1, "model": "haiku", "effort": "medium"})
         self.assertEqual(tasks["b"]["chain"], [{"tier": 2, "model": "sonnet", "effort": "high"},
                                                {"tier": 3, "model": "opus", "effort": "medium"}])
-        self.assertEqual(tasks["a"]["lenses"], [{"key": "conformance", "model": "sonnet", "effort": "xhigh"}])
-        self.assertEqual(tasks["b"]["lenses"], [{"key": "conformance", "model": "opus", "effort": "high"}])
-        self.assertEqual(tasks["b"]["confirm"], {"model": "opus", "effort": "high"})
-        # A risky tier 3 task: the adversary is on another model, and the conformance lens keeps `high`.
-        self.assertEqual(tasks["c"]["lenses"][0], {"key": "conformance", "model": "opus", "effort": "high"})
-        self.assertNotEqual(tasks["c"]["lenses"][1]["model"], "opus")
-        for entry in tasks.values():
-            for item in [*entry["chain"], *entry["lenses"], entry["confirm"]]:
-                self.assertNotIn("review_effort", item)
+        self.assertEqual(tasks["c"]["chain"], [{"tier": 3, "model": "opus", "effort": "medium"}])
+        self.assertEqual(out["final_review"], {"model": "opus", "effort": "high"})
 
     def test_a_tier_without_a_review_effort_reviews_at_its_own_effort(self):
         for absent in ("missing", None, ""):
@@ -535,23 +540,22 @@ class WorkflowArgsTests(TempDirCase):
                         entry.pop("review_effort", None)
                     else:
                         entry["review_effort"] = absent
-                self.assertEqual(planmod.lenses_for(routing["claude"], routing, 3, []),
-                                 [{"key": "conformance", "model": "opus", "effort": "medium"}])
-                # A moved adversary falls back the same way: the shipped one shares tier 2's model.
-                self.assertEqual(planmod.lenses_for(routing["claude"], routing, 2, ["data"])[1],
-                                 {"key": "adversary", "model": "opus", "effort": "medium"})
-                routing["claude"]["adversary"] = {"model": "opus", "effort": None}
-                self.assertEqual(planmod.lenses_for(routing["claude"], routing, 3, ["data"])[1],
-                                 {"key": "adversary", "model": "sonnet", "effort": "high"})
+                self.assertEqual(planmod.final_review(routing["claude"]), {"model": "opus", "effort": "medium"})
+                # The adversary takes sonnet's tier level, and a moved one the level of its new tier.
+                self.assertEqual(planmod.lenses_for(routing["claude"], routing, 3, 3, ["data"]),
+                                 [{"key": "adversary", "model": "sonnet", "effort": "high"}])
+                self.assertEqual(planmod.lenses_for(routing["claude"], routing, 2, 3, ["data"]),
+                                 [{"key": "adversary", "model": "opus", "effort": "medium"}])
 
-    def test_a_moved_adversary_takes_the_review_effort_of_its_new_tier(self):
-        # The shipped adversary shares tier 2's model, so for a tier 2 reviewer it moves to tier 3.
-        self.assertEqual(planmod.lenses_for(ROUTING["claude"], ROUTING, 2, ["data"])[1],
-                         {"key": "adversary", "model": "opus", "effort": "high"})
+    def test_a_named_adversary_effort_wins_and_an_unknown_model_takes_tier_three(self):
         routing = json.loads(json.dumps(ROUTING))
-        routing["claude"]["adversary"] = {"model": "opus", "effort": None}
-        self.assertEqual(planmod.lenses_for(routing["claude"], routing, 3, ["data"])[1],
-                         {"key": "adversary", "model": "sonnet", "effort": "xhigh"})
+        routing["claude"]["adversary"] = {"model": "sonnet", "effort": "high"}
+        self.assertEqual(planmod.lenses_for(routing["claude"], routing, 1, 2, ["data"]),
+                         [{"key": "adversary", "model": "sonnet", "effort": "high"}])
+        routing["claude"]["adversary"] = {"model": "other", "effort": None}
+        self.assertEqual(planmod.lenses_for(routing["claude"], routing, 1, 2, ["data"]),
+                         [{"key": "adversary", "model": "other", "effort": "high"}])
+        self.assertEqual(planmod.lenses_for(routing["claude"], routing, 1, 2, ["docs"]), [])
 
     def test_missing_roles_give_null_agent_types_and_inline_role_text(self):
         out = self.args_for(make_plan(self.root))
@@ -1028,7 +1032,6 @@ class SchemaTests(unittest.TestCase):
                  "unstaged": [], "untracked": [], "outside_scope": []},
         "finish": {"patch": "/run/patches/task-a.patch", "sha256": "00", "files": ["a.txt"], "tree": "abc", "verify_clean_exit": 0, "output": "clean"},
         "scaffold": {"exit_code": 0, "output": "head abc", "head": "abc"},
-        "confirm": {"defects": [{"index": 0, "confirmed": False, "evidence": "guarded at a.py:3"}]},
     }
 
     def schema(self, name):
@@ -1056,7 +1059,6 @@ class SchemaTests(unittest.TestCase):
                                                            "unstaged", "untracked", "outside_scope"])
         self.assertEqual(self.schema("finish")["required"], ["patch", "sha256", "files", "tree", "verify_clean_exit", "output"])
         self.assertEqual(self.schema("scaffold")["required"], ["exit_code", "output", "head"])
-        self.assertEqual(self.schema("confirm")["required"], ["defects"])
         self.assertEqual(self.schema("verdict")["properties"]["gate"], self.schema("report")["properties"]["gate"])
 
     def test_examples_validate(self):
@@ -1081,7 +1083,7 @@ class SchemaTests(unittest.TestCase):
         gate = dict(self.EXAMPLES["gate"], exit_code=True, dirty=0)
         self.assertEqual(planmod.validate(gate, self.schema("gate")),
                          ["$.exit_code: expected integer, got boolean", "$.dirty: expected boolean, got integer"])
-        self.assertEqual(planmod.validate([], self.schema("confirm")), ["$: expected object, got array"])
+        self.assertEqual(planmod.validate([], self.schema("scaffold")), ["$: expected object, got array"])
 
 
 if __name__ == "__main__":

@@ -2,6 +2,7 @@
 name: orchestrate-reviewer
 description: Independent read-only reviewer for one orchestrated task or the integrated diff. Runs the spec's gate itself and answers with a fixed verdict form.
 model: opus
+effort: high
 tools: Bash, Read, Glob, Grep
 ---
 
