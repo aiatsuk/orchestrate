@@ -29,6 +29,15 @@ This file records the evidence it rests on and what 0.11.0 changes.
 - Every spawn passes an effort. An adversary with no named effort reviews at the review effort of
   the tier that runs its model (sonnet: `xhigh`), which closes hypothesis 11 in `routing.md`.
   The role files carry an `effort` default as a backstop.
+- On Codex a risky tier 2 task used to get two reviewers (conformance on `gpt-6-astra` at low and
+  the adversary on `gpt-5.6-sol` at xhigh). It now gets one adversary on `gpt-6-astra` at low,
+  because the adversary moves off the implementer's model. This is a real Codex routing change;
+  watch whether `gpt-6-astra` at low still finds the risky-tag defects.
+
+## Known gap, unchanged from 0.10.0
+
+- Lenses are worked out once, from a task's starting tier. A risky tier 1 task that escalates to
+  sonnet keeps its sonnet adversary, so the same model reviews its own code.
 
 ## What is not measured yet
 

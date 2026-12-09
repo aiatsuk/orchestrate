@@ -71,8 +71,9 @@ python3 evals/score.py <run-dir>                        # protocol completeness 
 
 1. **Gate and intake**: decide root-only, root plus review (one reviewer, no plan) or delegated; read the repo's agent instructions and gate
    commands; explorers map each task area; one worktree per task with dependencies fetched; a baseline gate run.
-2. **Plan**: `plan.json` with tasks, literal scopes, tiers, dependencies, gates, risk tags and
-   reviewer tiers, checked by `plan.py check` and rendered as a table with the cost line.
+2. **Plan**: `plan.json` with tasks, literal scopes, tiers, dependencies, gates and risk tags,
+   checked by `plan.py check` and rendered as a table (each task's check: its gate, plus an
+   adversary review for a risky tag) with the cost line.
 3. **Specs**: one file per task from `skill/references/spec-template.md`, absolute paths, a
    definition of done with a scoped gate, a mandatory report format.
 4. **Execution loop** (`skill/workflows/orchestrate-execute.js`; the `Workflow` tool on Claude Code,

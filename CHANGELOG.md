@@ -21,7 +21,8 @@ Each task is decided by its gate, the whole change gets one review, and every ag
   whether its gate verifies it (`references/authority.md`).
 - `plan.py render` shows each task's check (gate, or gate plus adversary) and a cost line with the
   one final review instead of per-tier reviewer counts. `evals/score.py` asks for a review only on
-  risky tasks, and for the final review of the run.
+  risky tasks, and for the final review of the run in `<run dir>/final-review.md`, which
+  `SKILL.md` now names. On Codex a risky tier 2 task gets one adversary instead of two reviewers.
 - The reviewer brief covers both the adversary review and the final review, with cross-task checks.
 
 ### Removed

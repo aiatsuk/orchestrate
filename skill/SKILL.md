@@ -119,7 +119,7 @@ same files run in sequence, never in parallel; 3 to 8 tasks per wave. Tag a task
 | Tier | Claude Code | Codex | Use for | Never for |
 |------|-------------|-------|---------|-----------|
 | 1 mechanical | `haiku`, medium | `gpt-5.6-luna`, xhigh | Fully specified edits with an exact reference file and a runnable check: simple unit tests, renames, localization keys, boilerplate, surveys. | Design judgment, multi-file wiring, cases derived from stream or timer semantics. |
-| 2 standard | `sonnet`, high (reviews at xhigh) | `gpt-5.6-sol`, xhigh | Implementation from a clear spec: routes, screens, tests including async ones (with the discriminating-test criterion), behaviour-preserving refactors across a few files, docs. Reviews of tier 1 and 2 work. | Structural refactors across many files; features spanning modules. |
+| 2 standard | `sonnet`, high (reviews at xhigh) | `gpt-5.6-sol`, xhigh | Implementation from a clear spec: routes, screens, tests including async ones (with the discriminating-test criterion), behaviour-preserving refactors across a few files, docs. Adversary reviews of risky tier 1 work. | Structural refactors across many files; features spanning modules. |
 | 3 structural | `opus`, medium (reviews at high) | `gpt-6-astra`, low | Structural refactors, feature modules, hard bugs, anything tier 2 failed twice. Reviews of tier 3 work and of the integrated whole. | Nothing in principle; do not avoid it when the task is hard. |
 | orchestrator | the session's model, high: `fable` for a run that leads many agents or a major migration, else `opus` | `gpt-6-astra`, high | Planning, specs, verification decisions. | Routine implementation. |
 | top rung | `fable`, medium | the orchestrator's row | One subagent, once, for a task that failed at tier 3. | Anything tier 3 has not failed. |
@@ -207,8 +207,8 @@ and record in `status.md` that the loop ran by hand. Never narrate a step instea
    baseline with `scripts/gate.py delta`, not just the exit code; a new info-level issue is a
    failure and becomes a new task.
 3. Spawn the one review of the whole integrated diff: the reviewer role with `final_review`'s model
-   and effort from the args, the reviewer brief, every task's spec and the diff against the base.
-   Each defect it reports with a concrete failing scenario becomes a fix task through the same loop
+   and effort from the args, the reviewer brief, every task's spec and the diff against the base;
+   save its answer as `<run dir>/final-review.md`. Each defect it reports with a concrete failing scenario becomes a fix task through the same loop
    (`plan.py workflow-args --only`); after the fixes, the same review checks only the fix diff.
 4. Remove a task worktree only after `scripts/integrate.sh verify-clean <worktree> <patch>` passed
    (staged diff equals the saved patch, nothing unstaged or untracked); `same-tree` compares two
