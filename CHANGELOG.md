@@ -2,6 +2,31 @@
 
 All notable changes to the skill. The format follows Keep a Changelog; versions follow semantic versioning.
 
+## [0.11.0] - 2026-12-09
+
+Each task is decided by its gate, the whole change gets one review, and every agent names its effort.
+
+### Changed
+- Review once, at the end. A task without a risky tag passes on its green, clean gate; the
+  per-task conformance review and the tie-break reviewer are gone. A risky task keeps one
+  adversary reviewer. Every delegated run, single-task runs included, ends with one review of the
+  integrated diff at tier 3 and its review effort (`final_review` in the loop's args); its defects
+  become fix tasks through the same loop. Evidence: `evals/results/2026-12-09-review-once.md`.
+- Every spawn passes an effort. `SKILL.md` and `references/harness-claude.md` tell Claude Code to
+  pass `effort` with `model` on every `Agent` call, explorers and the final review included. The
+  adversary, which named no effort, reviews at the review effort of the tier that runs its model
+  (sonnet: `xhigh`). The Claude Code role files name a default effort as a backstop: implementer
+  `medium`, reviewer `high`, explorer `medium`.
+- Under an external authority a task may have no lenses; the authority's `finish` then decides
+  whether its gate verifies it (`references/authority.md`).
+- `plan.py render` shows each task's check (gate, or gate plus adversary) and a cost line with the
+  one final review instead of per-tier reviewer counts. `evals/score.py` asks for a review only on
+  risky tasks, and for the final review of the run.
+- The reviewer brief covers both the adversary review and the final review, with cross-task checks.
+
+### Removed
+- The `confirm` schema and the tie-break step.
+
 ## [0.10.0] - 2026-11-10
 
 The orchestrator follows the session's model, and the rung above tier 3 has a name.

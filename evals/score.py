@@ -9,9 +9,11 @@ VERDICT line, task-N.patch that is non-empty when the last verdict is PASS.
 
 When the run directory holds plan.json, tasks come from it instead (their ids and spec paths,
 relative to the run directory unless absolute), and the run also needs: plan.json passing
-`plan.py check`, and execute-result.json. A task's review counts as present when review-<id>.md
-has a VERDICT line, or its execute-result entry has a non-empty `reviews` list, or any entry of its
-`history` does; every task the execute result reports as PASS needs a non-empty patch (the
+`plan.py check`, execute-result.json, and final-review.md with a VERDICT line (the one review of
+the integrated diff). Since 0.11.0 the gate decides an ordinary task, so only a task with a risky
+tag (routing.json `risky_tags`) needs its own review: it counts as present when review-<id>.md has
+a VERDICT line, or its execute-result entry has a non-empty `reviews` list, or any entry of its
+`history` does. Every task the execute result reports as PASS needs a non-empty patch (the
 result's `patch`, or patches/task-<id>.patch in the run directory). A task the execute result
 reports as SKIPPED never ran, so it is exempt from the review and patch checks.
 
@@ -28,6 +30,7 @@ from pathlib import Path
 SPEC_SECTIONS = ["## Goal", "## Repo and location", "## Change", "## Constraints", "## Definition of done", "## Report"]
 RUN_FILES = ["plan.md", "reviewer-brief.md", "status.md", "final-report.md"]
 PLAN_PY = Path(__file__).resolve().parents[1] / "skill" / "scripts" / "plan.py"
+ROUTING = Path(__file__).resolve().parents[1] / "skill" / "routing.json"
 
 
 def task_numbers(plan: str) -> list[int]:
@@ -88,6 +91,9 @@ def score_plan_json(run_dir: Path, checks: list) -> list:
     raw_tasks = plan.get("tasks") if isinstance(plan, dict) else None
     tasks = [t for t in raw_tasks if isinstance(t, dict) and isinstance(t.get("id"), str)] if isinstance(raw_tasks, list) else []
     checks.append(("plan: has at least one task", bool(tasks)))
+    checks.append(("run: final review of the integrated diff with a verdict", bool(verdicts(run_dir / "final-review.md"))))
+    routing = read_json(ROUTING) or {}
+    risky_tags = set(routing.get("risky_tags", []))
     result_path = run_dir / "execute-result.json"
     checks.append(("run: execute-result.json present", result_path.is_file()))
     result = read_json(result_path)
@@ -100,7 +106,9 @@ def score_plan_json(run_dir: Path, checks: list) -> list:
         entry = done.get(tid, {})
         if entry.get("status") == "SKIPPED":
             continue
-        checks.append((f"task {tid}: review present with a verdict", reviewed(run_dir, tid, entry)))
+        risk = t.get("risk") if isinstance(t.get("risk"), list) else []
+        if risky_tags & set(risk):
+            checks.append((f"task {tid}: adversary review present with a verdict", reviewed(run_dir, tid, entry)))
         if entry.get("status") == "PASS":
             candidates = [Path(entry["patch"])] if isinstance(entry.get("patch"), str) and entry["patch"] else []
             candidates.append(run_dir / "patches" / f"task-{tid}.patch")

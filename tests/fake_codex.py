@@ -6,7 +6,6 @@
 
 The role comes from the prompt:
   relay        "Run exactly this command once"  exit 4: the runtime must run relays itself
-  confirm      "disagreed"                      confirms every listed defect
   impl/rework  "You are the tier"               applies the scenario edit, runs `git add -A`, writes a report
   review       "independent reviewer"           writes the scenario verdict (default PASS, no defects)
 
@@ -19,7 +18,7 @@ that many seconds. The scenario file $FAKE_CODEX_SCENARIO maps a worktree basena
 
   {"edits": [{"path": "content"}, ...],  the n-th successful implementer call uses edits[min(n, len - 1)]
    "verdicts": [{"verdict": ...}, ...],   the n-th successful review call; PASS when absent
-   "fail_times": {"impl": 1},             the first N calls of that kind (impl, rework, review, confirm) fail
+   "fail_times": {"impl": 1},             the first N calls of that kind (impl, rework, review) fail
    "fail_mode": "invalid",                invalid (schema-violating JSON), garbage (not JSON), exit (status 1),
                                           hang (silent) or chatter (one event every 0.1 s)
    "ignore_term": false}                  a hanging call ignores SIGTERM (only SIGKILL ends it)
@@ -39,7 +38,7 @@ from pathlib import Path
 
 FLAGS = {"--skip-git-repo-check", "--ephemeral", "--json"}
 VALUED = {"-C": "cwd", "-s": "sandbox", "-m": "model", "--output-schema": "schema", "-o": "last"}
-SANDBOX = {"impl": "workspace-write", "rework": "workspace-write", "review": "read-only", "confirm": "read-only"}
+SANDBOX = {"impl": "workspace-write", "rework": "workspace-write", "review": "read-only"}
 PASS = {"verdict": "PASS", "defects": [], "notes": [], "gate": []}
 # A path as the workflow writes it: single-quoted ('a'\''b'), or a plain word
 PATH = r"('[^']*'(?:\\''[^']*')*|[^\s'`;]+)"
@@ -82,8 +81,6 @@ def parse(argv):
 def kind_of(prompt):
     if "Run exactly this command once" in prompt:
         return "relay"
-    if "disagreed" in prompt:
-        return "confirm"
     if "You are the tier" in prompt:
         return "rework" if "for rework round" in prompt else "impl"
     if "independent reviewer" in prompt:
@@ -97,7 +94,6 @@ def worktree_in(prompt, kind):
         "impl": rf"work only inside the worktree {PATH} \(branch",
         "rework": rf"work only inside the worktree {PATH} \(branch",
         "review": rf"git -C {PATH} diff --cached",
-        "confirm": rf"staged diff of the worktree {PATH};",
     }
     match = re.search(patterns[kind], prompt)
     if not match:
@@ -224,8 +220,7 @@ def answer(argv, record):
         verdicts = scenario.get("verdicts") or []
         result = {**PASS, **(verdicts[count] if count < len(verdicts) else {})}
     else:
-        listed = len(re.findall(r"^\d+: \{", prompt, re.M))
-        result = {"defects": [{"index": i, "confirmed": True, "evidence": "confirmed"} for i in range(listed)]}
+        raise ValueError(f"no scripted answer for a {kind} call")
     Path(opts["last"]).write_text(json.dumps(result))
     emit({"type": "turn.completed"})
     return 0

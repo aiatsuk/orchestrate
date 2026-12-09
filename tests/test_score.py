@@ -29,7 +29,7 @@ def make_run(root: Path, complete: bool) -> Path:
 
 
 def make_plan_run(root: Path) -> Path:
-    """A plan.json run: task a reviewed in review-a.md, task b reviewed only in the execute result."""
+    """A plan.json run of two risky tasks: a reviewed in review-a.md, b only in the execute result; one final review."""
     run = root / "run"; run.mkdir()
     # a Markdown table with numbered rows that a plan.json run must ignore
     (run / "plan.md").write_text("| # | Task |\n|---|---|\n| 1 | thing |\n| 7 | other |\n")
@@ -39,12 +39,13 @@ def make_plan_run(root: Path) -> Path:
     (run / "specs").mkdir()
     (run / "specs" / "a.md").write_text(spec)
     (root / "b-spec.md").write_text(spec)
-    tasks = [{"id": "a", "title": "a", "spec": "specs/a.md", "scope": ["src/a.txt"], "tier": 2, "depends_on": [], "gate": ["true"]},
-             {"id": "b", "title": "b", "spec": str(root / "b-spec.md"), "scope": ["src/b.txt"], "tier": 2, "depends_on": ["a"], "gate": ["true"]}]
+    tasks = [{"id": "a", "title": "a", "spec": "specs/a.md", "scope": ["src/a.txt"], "tier": 2, "depends_on": [], "gate": ["true"], "risk": ["data"]},
+             {"id": "b", "title": "b", "spec": str(root / "b-spec.md"), "scope": ["src/b.txt"], "tier": 2, "depends_on": ["a"], "gate": ["true"], "risk": ["async", "docs"]}]
     plan = {"schema": "orchestrate-plan/v1", "goal": "g", "harness": "claude", "repo": str(root / "repo"), "base": "main",
             "run_dir": str(run), "worktree_parent": str(root / "wt"), "branch_prefix": "run", "tasks": tasks}
     (run / "plan.json").write_text(json.dumps(plan))
     (run / "review-a.md").write_text("VERDICT: PASS\n")
+    (run / "final-review.md").write_text("VERDICT: PASS\n")
     (run / "patches").mkdir()
     (run / "patches" / "task-a.patch").write_text("diff --git a/src/a.txt b/src/a.txt\n")
     (root / "b.patch").write_text("diff --git a/src/b.txt b/src/b.txt\n")
@@ -67,8 +68,25 @@ class PlanJsonScoreTests(unittest.TestCase):
             rc, out = score_json(make_plan_run(Path(tmp)))
             self.assertEqual(rc, 0, out["failed"])
             self.assertEqual(out["tasks"], ["a", "b"])
-            # 4 run files, plan check, a task, execute result, then per task 9 spec checks, the review and the patch
-            self.assertEqual(out["checks"], 4 + 3 + 2 * 11)
+            # 4 run files, plan check, a task, final review, execute result, then per task 9 spec checks,
+            # the adversary review and the patch
+            self.assertEqual(out["checks"], 4 + 4 + 2 * 11)
+
+    def test_an_ordinary_task_needs_no_review_and_the_run_needs_its_final_review(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run = make_plan_run(Path(tmp))
+            plan = json.loads((run / "plan.json").read_text())
+            plan["tasks"][1]["risk"] = ["docs"]
+            (run / "plan.json").write_text(json.dumps(plan))
+            result = json.loads((run / "execute-result.json").read_text())
+            result["tasks"][1]["reviews"] = []
+            (run / "execute-result.json").write_text(json.dumps(result))
+            rc, out = score_json(run)
+            self.assertEqual(rc, 0, out["failed"])
+            self.assertEqual(out["checks"], 4 + 4 + 11 + 10)
+            (run / "final-review.md").write_text("no verdict\n")
+            rc, out = score_json(run)
+            self.assertEqual((rc, out["failed"]), (1, ["run: final review of the integrated diff with a verdict"]))
 
     def test_plan_json_checks_fail_individually(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -84,7 +102,7 @@ class PlanJsonScoreTests(unittest.TestCase):
             rc, out = score_json(run)
             self.assertEqual(rc, 1)
             self.assertEqual(sorted(out["failed"]), sorted([
-                "run: plan.json passes plan.py check", "task a: patch exported after PASS", "task b: review present with a verdict",
+                "run: plan.json passes plan.py check", "task a: patch exported after PASS", "task b: adversary review present with a verdict",
                 "task a: spec present", *[f"task a: spec has '{s}'" for s in ("## Goal", "## Repo and location", "## Change",
                                                                                "## Constraints", "## Definition of done", "## Report")],
                 "task a: spec names an absolute worktree path", "task a: spec has a gate command"]))
@@ -96,7 +114,7 @@ class PlanJsonScoreTests(unittest.TestCase):
             rc, out = score_json(run)
             self.assertEqual(rc, 1)
             # task b was reviewed only in the execute result, so its review is missing too
-            self.assertEqual(out["failed"], ["run: execute-result.json present", "task b: review present with a verdict"])
+            self.assertEqual(out["failed"], ["run: execute-result.json present", "task b: adversary review present with a verdict"])
 
 
 class ResultEntryScoreTests(unittest.TestCase):
@@ -113,12 +131,12 @@ class ResultEntryScoreTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             rc, out = self.run_with(Path(tmp), {"status": "SKIPPED", "reason": "dependency did not pass: a"})
             self.assertEqual(rc, 0, out["failed"])
-            self.assertEqual(out["checks"], 4 + 3 + 11 + 9)  # task b keeps its 9 spec checks only
+            self.assertEqual(out["checks"], 4 + 4 + 11 + 9)  # task b keeps its 9 spec checks only
 
     def test_blocked_task_still_needs_a_review(self):
         with tempfile.TemporaryDirectory() as tmp:
             rc, out = self.run_with(Path(tmp), {"status": "BLOCKED", "reason": "x"})
-            self.assertEqual(out["failed"], ["task b: review present with a verdict"])
+            self.assertEqual(out["failed"], ["task b: adversary review present with a verdict"])
 
     def test_reviews_in_history_count(self):
         review = {"lens": "conformance", "model": "m", "verdict": "FAIL", "defects": 1}
@@ -130,7 +148,7 @@ class ResultEntryScoreTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             rc, out = self.run_with(Path(tmp), {"status": "ESCALATE", "reason": "x",
                                                 "history": [{"level": 0, "round": 0, "gate_exit": 1, "reviews": []}]})
-            self.assertEqual(out["failed"], ["task b: review present with a verdict"])
+            self.assertEqual(out["failed"], ["task b: adversary review present with a verdict"])
 
 
 class ScoreTests(unittest.TestCase):

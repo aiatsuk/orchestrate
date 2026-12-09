@@ -1,10 +1,11 @@
 # orchestrate
 
 One skill that turns a coding agent into an orchestrator: it splits a task into subtasks, writes a
-self-contained spec for each and a checked `plan.json`, routes every subtask to a model tier, runs
-them in parallel in isolated git worktrees, verifies each result with a mechanical gate plus
-independent review, sends rework back with the defects verbatim, escalates what does not converge,
-integrates what passed on a separate branch, and reports per wave. The loop from dispatch to export
+self-contained spec for each and a checked `plan.json`, routes every subtask to a model tier and
+effort, runs them in parallel in isolated git worktrees, lets each task's mechanical gate decide it
+(risky tasks also get an adversary review), sends rework back with the defects verbatim, escalates
+what does not converge, integrates what passed on a separate branch, reviews the integrated diff
+once, and reports per wave. The loop from dispatch to export
 is a workflow script, so no step depends on the orchestrator remembering it.
 
 The same `SKILL.md` runs in Claude Code (`/orchestrate <task>`) and in Codex (`$orchestrate <task>`).
@@ -51,9 +52,9 @@ Measured results behind the table and the open hypotheses: `skill/references/rou
 ## Named roles
 
 `orchestrate-explorer` (read-only, tier 1) maps a task area before the spec is written;
-`orchestrate-implementer` (workspace-write, model passed per task) executes a spec in its own
-worktree; `orchestrate-reviewer` (read-only, tier 3) verifies against the spec and runs the gate
-itself. Role files live in `skill/claude/agents/` and `skill/codex/agents/`. Read-only is enforced
+`orchestrate-implementer` (workspace-write, model and effort passed per task) executes a spec in its own
+worktree; `orchestrate-reviewer` (read-only, tier 3) takes the adversary lens on risky tasks and
+the one final review of the integrated diff, and runs the gates itself. Role files live in `skill/claude/agents/` and `skill/codex/agents/`. Read-only is enforced
 by the sandbox on Codex; on Claude Code the roles keep Bash, so it is a convention checked
 afterwards with `verify-clean`.
 
@@ -71,19 +72,20 @@ python3 evals/score.py <run-dir>                        # protocol completeness 
 1. **Gate and intake**: decide root-only, root plus review (one reviewer, no plan) or delegated; read the repo's agent instructions and gate
    commands; explorers map each task area; one worktree per task with dependencies fetched; a baseline gate run.
 2. **Plan**: `plan.json` with tasks, literal scopes, tiers, dependencies, gates, risk tags and
-   reviewer tiers, checked by `plan.py check` and rendered as a table.
+   reviewer tiers, checked by `plan.py check` and rendered as a table with the cost line.
 3. **Specs**: one file per task from `skill/references/spec-template.md`, absolute paths, a
    definition of done with a scoped gate, a mandatory report format.
 4. **Execution loop** (`skill/workflows/orchestrate-execute.js`; the `Workflow` tool on Claude Code,
    `run_workflow.js` on Codex): per task in dependency order, scaffold on all dependency patches,
-   implement, gate through `task.py`, review (plus an adversary lens on another model for risky
-   tasks, and a tie-break when lenses disagree), rework with the defects verbatim, escalate one tier
-   up after two rounds or when a rework makes no progress, export and `verify-clean`.
+   implement, gate through `task.py` (a green gate passes the task), an adversary review for risky
+   tasks only, rework with the defects verbatim, escalate one tier up after two rounds or when a
+   rework makes no progress, export and `verify-clean`. Every agent gets an explicit model and effort.
    The same script is the loop of external authorities such as Delivery Harness, which supply
    their own step helper and keep the records (`skill/references/authority.md`).
 5. **Verify the result**: `plan.py verify-result` re-checks every passed task against the files.
 6. **Integrate**: patches applied on a dedicated branch, the full gate once, the analyzer compared
-   against the baseline list, a final review of the whole diff.
+   against the baseline list, then the one independent review of the whole diff (tier 3 at its
+   review effort); its defects become fix tasks through the same loop.
 
 ## Repository layout
 
@@ -111,9 +113,10 @@ its staged diff equals the saved patch, nothing is unstaged or untracked, and ev
 including the old path of a rename, is inside the spec's scope.
 
 The execution loop enforces, as code: a result exists only if an agent was actually spawned and
-returned schema-valid JSON; the gate runs before any review and a red gate never reaches a
-reviewer; reviewer and implementer are separate agents; the rework limit and the escalation; risky
-tasks get the adversary lens; dependent tasks wait for their dependencies and are scaffolded on all
+returned schema-valid JSON; every agent carries the model and effort of its tier; the gate decides
+each task and runs before any review, so a red gate never reaches a reviewer; reviewer and
+implementer are separate agents; the rework limit and the escalation; risky tasks get the adversary
+lens; dependent tasks wait for their dependencies and are scaffolded on all
 of them; an export is refused when the staged tree changed after the gate. `plan.py check` refuses
 cycles and overlapping scopes that are not serialized, and `plan.py verify-result` re-checks every
 passed task against the files after the run.

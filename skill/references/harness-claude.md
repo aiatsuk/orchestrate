@@ -15,8 +15,12 @@
   a role's `model` or the `model` the loop passes.
 - Top rung: spawn it with the `Agent` tool, `model: fable` and effort `medium`, the implementer
   role and the task's spec plus the full defect history.
-- Spawn: the `Agent` tool with `model` set to the tier's model name, `run_in_background: true`, and a
-  `description` carrying the task number so notifications map back to the plan. The agent's final
+- Spawn: the `Agent` tool with `model` set to the tier's model name, `effort` set to the tier's
+  effort (a review: its review effort), `run_in_background: true`, and a `description` carrying the
+  task number so notifications map back to the plan. The tool runs an agent without `effort` at the
+  session's level (xhigh in a typical orchestrator session), and its description reserves the
+  parameter for instructions that ask for it: this skill asks for it on every spawn, explorers and
+  the final review included. The role files name `effort` too, as a backstop only. The agent's final
   report is not shown to the user; relay it.
 - Wait: a completion notification arrives per agent. Do not poll; do other independent work.
 - Resume: `SendMessage` to the agent by its id. The agent continues with its context intact, which is
@@ -61,8 +65,8 @@
 - Agents run with the roles `orchestrate-implementer` and `orchestrate-reviewer` when installed
   (`plan.py workflow-args` checks `~/.claude/agents`); otherwise the role text is inlined into the
   prompt. The model and effort come from `args` (the tier's row of `routing.json`) and override the role's
-  pinned model; a step without an effort runs at the session's level only when it is on the session's
-  model, and at a level the harness does not document otherwise.
+  pinned model. `plan.py` gives every step an effort (an adversary without a named effort takes the
+  review effort of the tier that runs its model), so no loop agent inherits the session's level.
 - Under an external authority (`references/authority.md`) the authority builds `args` and launches
   the same saved workflow; it reads each agent's identity from the run's journal named above.
 - Concurrency: at most min(16, CPUs - 2) agents at a time per workflow

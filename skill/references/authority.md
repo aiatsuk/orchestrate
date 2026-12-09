@@ -21,9 +21,12 @@ differences:
   appended to every implementer's hard limits.
 - Per task: `worktree`, `branch`, `start_head` and `spec_sha256` may be null; the preparation step
   supplies them. `chain` has one step: the loop never escalates under an authority. A step or lens
-  without `model` inherits the host's configured model. `scaffold_from` may be empty.
+  without `model` inherits the host's configured model, and one without `effort` the host's level,
+  so an authority names both. `lenses` may be empty: the task then has no per-task review, and the
+  authority's `finish` decides whether its green gate verifies it. `scaffold_from` may be empty.
 - `integration` (optional): `{worktree, base_sha, acceptance, requirements?, gate?, brief?, lenses}`
-  reviews an integrated diff after the tasks (`tasks` may be empty).
+  reviews an integrated diff after the tasks (`tasks` may be empty). This is the one review of the
+  whole change.
 - `limits.rework_rounds` bounds a runaway loop only; the authority's budget decides first, and
   reaching the bound blocks the task.
 - `schemas.verdict` must keep `verdict` (PASS or FAIL) and `defects` (objects with `file`, `kind`,
@@ -45,7 +48,7 @@ task as BLOCKED with that reason, for example an exhausted budget or a non-conve
 | `rework --task T --reason R --key K …` | after a red or dirty gate | `{exit_code, output}`; keys are `file|kind` |
 | `review-open (--task T \| --integration) --lens L …` | before review | `{exit_code, output, tokens: {lens: token}}`; each reviewer returns its token as `review_token` |
 | `review-close (--task T \| --integration) --lens L …` | after every reviewer returned | `{exit_code, output, verdict}`; the authority imports the verdicts from the host journal and its verdict wins; a FAIL returns the task to rework on the authority's side |
-| `finish --task T` | after a PASS | the `task.py finish` object for the reviewed patch |
+| `finish --task T` | after a review PASS, or after a green gate when the task has no lenses | the `task.py finish` object for the verified patch; an authority that requires a review for this task refuses with `blocked` |
 
 ### Resuming at the gate
 

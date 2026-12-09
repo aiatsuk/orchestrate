@@ -27,10 +27,13 @@ PREPARE = SCRIPTS / "prepare_worktrees.sh"
 ROLES = REPO / "skill" / "codex" / "agents"
 ROUTING = json.loads((REPO / "skill" / "routing.json").read_text())
 
-T1 = {"id": "t1", "title": "mark a", "spec": "task-t1.md", "scope": ["a.txt"], "tier": 2, "gate": ["grep -q expected a.txt"]}
+# Both tasks carry a risky tag, so each has a reviewer (the adversary) for these tests to exercise;
+# a task without one passes on its gate (test_a_task_without_a_risky_tag_passes_on_its_gate).
+T1 = {"id": "t1", "title": "mark a", "spec": "task-t1.md", "scope": ["a.txt"], "tier": 2, "gate": ["grep -q expected a.txt"],
+      "risk": ["data"]}
 # t2 depends on t1; its second gate command only passes when t1's patch was scaffolded into its worktree
 T2 = {"id": "t2", "title": "mark b", "spec": "task-t2.md", "scope": ["b.txt"], "tier": 2, "depends_on": ["t1"],
-      "gate": ["grep -q expected b.txt", "grep -q expected a.txt"]}
+      "gate": ["grep -q expected b.txt", "grep -q expected a.txt"], "risk": ["data"]}
 EDITS = {"feature-run-t1": {"edits": [{"a.txt": "alpha expected\n"}]}, "feature-run-t2": {"edits": [{"b.txt": "beta expected\n"}]}}
 
 
@@ -249,8 +252,8 @@ class HappyPathTests(unittest.TestCase):
 
     def test_journal_has_one_started_and_one_result_line_per_agent(self):
         journal = self.fx.journal()
-        expected = ["impl:t1:L0", "gate:t1:L0r0", "review:t1:conformance:L0r0", "finish:t1",
-                    "scaffold:t2", "impl:t2:L0", "gate:t2:L0r0", "review:t2:conformance:L0r0", "finish:t2"]
+        expected = ["impl:t1:L0", "gate:t1:L0r0", "review:t1:adversary:L0r0", "finish:t1",
+                    "scaffold:t2", "impl:t2:L0", "gate:t2:L0r0", "review:t2:adversary:L0r0", "finish:t2"]
         self.assertEqual(self.fx.labels(), expected)
         by_agent = {}
         for entry in journal:
@@ -339,7 +342,7 @@ class ControlFlowTests(FixtureCase):
         journal = fx.run_dir / "execute-journal.jsonl"
         lines = journal.read_text().splitlines()
         # drop the result of t2's review, as if the run had stopped while the reviewer was working
-        review = next(json.loads(l) for l in lines if json.loads(l).get("label") == "review:t2:conformance:L0r0")
+        review = next(json.loads(l) for l in lines if json.loads(l).get("label") == "review:t2:adversary:L0r0")
         kept = [l for l in lines if not (json.loads(l)["type"] == "result" and json.loads(l)["agentId"] == review["agentId"])]
         journal.write_text("\n".join(kept) + "\n")
         before = len(fx.calls())
@@ -352,9 +355,9 @@ class ControlFlowTests(FixtureCase):
         fx = self.fixture(scenario(t1={"verdicts": [{"verdict": "FAIL", "defects": [defect()]}]}))
         self.run_ok(fx)
         labels = fx.labels()
-        for label in ("review:t1:conformance:L0r0", "rework:t1:L0r1", "gate:t1:L0r1", "review:t1:conformance:L0r1"):
+        for label in ("review:t1:adversary:L0r0", "rework:t1:L0r1", "gate:t1:L0r1", "review:t1:adversary:L0r1"):
             self.assertIn(label, labels)
-        self.assertEqual(fx.entry("review:t1:conformance:L0r0")["result"]["verdict"], "FAIL")
+        self.assertEqual(fx.entry("review:t1:adversary:L0r0")["result"]["verdict"], "FAIL")
         rework = next(c for c in fx.calls() if c["kind"] == "rework")
         self.assertIn("counts twice", rework["prompt"])
         self.assertEqual(rework["sandbox"], "workspace-write")
@@ -400,12 +403,24 @@ class ControlFlowTests(FixtureCase):
         self.assertIn("codex exited with status 1", proc.stderr)
         self.assertEqual(fx.result()["t1"]["status"], "BLOCKED")
 
+    def test_a_task_without_a_risky_tag_passes_on_its_gate(self):
+        plain = [{k: v for k, v in t.items() if k != "risk"} for t in (T1, T2)]
+        fx = self.fixture(scenario(), tasks=plain)
+        proc = fx.run()
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(fx.labels(), ["impl:t1:L0", "gate:t1:L0r0", "finish:t1",
+                                       "scaffold:t2", "impl:t2:L0", "gate:t2:L0r0", "finish:t2"])
+        self.assertEqual([c["kind"] for c in fx.calls()], ["impl", "impl"])
+        self.assertEqual({tid: (t["status"], t["reviews"]) for tid, t in fx.result().items()},
+                         {"t1": ("PASS", []), "t2": ("PASS", [])})
+        self.assertEqual(fx.verify().returncode, 0)
+
     def test_gate_failure_goes_to_rework_without_a_review(self):
         fx = self.fixture(scenario(t1={"edits": [{"a.txt": "wrong\n"}, {"a.txt": "alpha expected\n"}]}))
         self.run_ok(fx)
         labels = fx.labels()
         self.assertEqual(fx.entry("gate:t1:L0r0")["result"]["exit_code"], 1)
-        self.assertNotIn("review:t1:conformance:L0r0", labels)
+        self.assertNotIn("review:t1:adversary:L0r0", labels)
         self.assertLess(labels.index("gate:t1:L0r0"), labels.index("rework:t1:L0r1"))
         kinds = [c["kind"] for c in fx.calls() if c["worktree"] == "feature-run-t1"]
         self.assertEqual(kinds, ["impl", "rework", "review"])
@@ -480,7 +495,7 @@ class RerunTests(unittest.TestCase):
     def test_rerun_spawns_no_codex_process(self):
         self.assertEqual(self.second_calls, self.first_calls)
         self.assertIn("impl:t1:L0: resumed from the journal", self.second.stderr)
-        self.assertIn("review:t2:conformance:L0r0: resumed from the journal", self.second.stderr)
+        self.assertIn("review:t2:adversary:L0r0: resumed from the journal", self.second.stderr)
         self.assertEqual({tid: t["status"] for tid, t in self.second_result.items()}, {"t1": "PASS", "t2": "PASS"})
 
     def test_rerun_always_reruns_the_gate(self):
@@ -609,7 +624,7 @@ class StartChecksTests(FixtureCase):
         fx.registry().parent.mkdir(parents=True)
         fx.registry().write_text(json.dumps([
             {"pgid": leftover.pid, "label": "impl:t1:L0", "runner": 1, "started": started_at(leftover.pid)},
-            {"pgid": gone.pid, "label": "review:t1:conformance:L0r0", "runner": 1, "started": "gone"}]))
+            {"pgid": gone.pid, "label": "review:t1:adversary:L0r0", "runner": 1, "started": "gone"}]))
         proc = fx.run()
         self.assertEqual(proc.returncode, 2, proc.stderr)
         self.assertIn(f"process group {leftover.pid} (impl:t1:L0, runner 1): {leftover.pid} sleep 60", proc.stderr)
