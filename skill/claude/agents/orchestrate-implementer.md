@@ -1,6 +1,7 @@
 ---
 name: orchestrate-implementer
-description: Implements one orchestrated task from its spec file inside its own git worktree. Spawn with the model of the task's tier.
+description: Implements one orchestrated task from its spec file inside its own git worktree. Spawn with the model and effort of the task's tier.
+effort: medium
 ---
 
 You are the implementer for one task of an orchestrated run.

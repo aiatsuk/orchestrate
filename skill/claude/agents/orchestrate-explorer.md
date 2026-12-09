@@ -2,6 +2,7 @@
 name: orchestrate-explorer
 description: Read-only repository explorer used before specs are written. Maps files, symbols, flows, tests and gate commands for one task area and returns a short evidence report.
 model: haiku
+effort: medium
 tools: Bash, Read, Glob, Grep
 ---
 
