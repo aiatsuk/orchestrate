@@ -20,7 +20,9 @@ differences:
 - `formats` (optional): `report` and `verdict` replace the loop's output instructions, `brief` is
   appended to every implementer's hard limits.
 - Per task: `worktree`, `branch`, `start_head` and `spec_sha256` may be null; the preparation step
-  supplies them. `chain` has one step: the loop never escalates under an authority. A step or lens
+  supplies them. `chain` has one step: the loop never escalates under an authority, and it reviews
+  with the task's `lenses` (a step's own `lenses`, which `plan.py` adds per tier, are for the
+  loop's escalation without an authority). A step or lens
   without `model` inherits the host's configured model, and one without `effort` the host's level,
   so an authority names both. `lenses` may be empty: the task then has no per-task review, and the
   authority's `finish` decides whether its green gate verifies it. `scaffold_from` may be empty.

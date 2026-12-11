@@ -38,8 +38,10 @@ exist. Plan format:
 version, harness, run_dir, repo, base, scripts, reviewer_brief, limits, utility, final_review
 (the model and effort of the one review of the integrated diff), agent_types, role_text, schemas, adversary_variations and the tasks in topological order, each with its
 worktree, branch, spec (absolute), spec_sha256 (a missing spec file is an error), scope,
-depends_on, scaffold_from (all transitive dependencies in topological order), gate, risk, chain,
-lenses (empty unless a risky tag asks for the adversary), patch and gate_label_prefix. Every task that will run (not `done`) also gets
+depends_on, scaffold_from (all transitive dependencies in topological order), gate, risk, chain
+(one step per tier from the task's tier to 3, each with its own `lenses`: a risky task's adversary is
+chosen again for every tier, away from that tier's implementer model), lenses (the first step's;
+empty unless a risky tag asks for the adversary), patch and gate_label_prefix. Every task that will run (not `done`) also gets
 `start_head`, its worktree's HEAD at this moment, and `worktree_id` (see `worktree_id()` for
 the bytes hashed), so the worktree must already exist: prepare the worktrees first.
 `--only ID` (repeatable) reruns part of a plan: the selected tasks are emitted as usual, every
@@ -761,7 +763,12 @@ def workflow_args(plan: dict, info: dict, routing: dict, skill_dir: Path, agents
     tasks = []
     for tid in emitted:
         t = by_id[tid]
-        lenses = lenses_for(harness_routing, routing, t["tier"], t["reviewer_tier"], t["risk"])
+        chain = chain_for(harness_routing, t["tier"])
+        for entry in chain:
+            # An escalated step chooses its adversary again, away from that step's implementer model.
+            entry["lenses"] = lenses_for(harness_routing, routing, entry["tier"],
+                                         max(t["reviewer_tier"], entry["tier"]), t["risk"])
+        lenses = chain[0]["lenses"]
         tasks.append({
             "id": tid,
             "title": t["title"],
@@ -774,7 +781,7 @@ def workflow_args(plan: dict, info: dict, routing: dict, skill_dir: Path, agents
             "scaffold_from": info["ancestors"][tid],
             "gate": t["gate"],
             "risk": t["risk"],
-            "chain": chain_for(harness_routing, t["tier"]),
+            "chain": chain,
             "lenses": lenses,
             "patch": os.path.join(run_dir, "patches", f"task-{tid}.patch"),
             "gate_label_prefix": f"task-{tid}",

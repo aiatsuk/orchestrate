@@ -23,6 +23,11 @@ SCHEMAS = SKILL / "schemas"
 ROUTING = json.loads((SKILL / "routing.json").read_text())
 
 
+
+def bare(chain):
+    """Chain steps without their per-step lenses, for comparing the implementer routing alone."""
+    return [{k: v for k, v in entry.items() if k != "lenses"} for entry in chain]
+
 def model(harness, tier):
     return ROUTING[harness]["tiers"][str(tier)]["model"]
 
@@ -461,8 +466,8 @@ class WorkflowArgsTests(TempDirCase):
 
     def test_chain_runs_from_the_task_tier_to_three(self):
         tasks = self.by_id(self.args_for(make_plan(self.root, task("a", tier=1), task("c", tier=3))))
-        self.assertEqual(tasks["a"]["chain"], [{"tier": tier, **step("claude", tier)} for tier in (1, 2, 3)])
-        self.assertEqual(tasks["c"]["chain"], [{"tier": 3, **step("claude", 3)}])
+        self.assertEqual(bare(tasks["a"]["chain"]), [{"tier": tier, **step("claude", tier)} for tier in (1, 2, 3)])
+        self.assertEqual(bare(tasks["c"]["chain"]), [{"tier": 3, **step("claude", 3)}])
 
     def test_only_risky_tasks_get_a_lens_and_it_is_the_adversary(self):
         plan = make_plan(self.root, task("safe", risk=["docs", "ui"]), task("risky", tier=3, risk=["docs", "async"]))
@@ -480,6 +485,19 @@ class WorkflowArgsTests(TempDirCase):
                                                    task("b", tier=3, risk=["data"]))))
         self.assertEqual(tasks["a"]["lenses"], [lens("adversary", "claude", 3)])
         self.assertEqual(tasks["b"]["lenses"], [{"key": "adversary", "model": "sonnet", "effort": "xhigh"}])
+
+    def test_every_chain_step_chooses_its_adversary_away_from_its_own_implementer(self):
+        tasks = self.by_id(self.args_for(make_plan(self.root, task("a", tier=2, risk=["data"]), task("b", tier=2),
+                                                   task("c", tier=1, reviewer_tier=2))))
+        chain = tasks["a"]["chain"]
+        self.assertEqual([(s["tier"], s["model"]) for s in chain], [(2, "sonnet"), (3, "opus")])
+        self.assertEqual(chain[0]["lenses"], [lens("adversary", "claude", 3)])
+        self.assertEqual(chain[1]["lenses"], [{"key": "adversary", "model": "sonnet", "effort": "xhigh"}])
+        for entry in chain:
+            self.assertNotEqual(entry["lenses"][0]["model"], entry["model"])
+        self.assertEqual(tasks["a"]["lenses"], chain[0]["lenses"])
+        self.assertEqual([s["lenses"] for s in tasks["b"]["chain"]], [[], []])
+        self.assertEqual([s["lenses"] for s in tasks["c"]["chain"]], [[], [], []])
 
     def test_a_reviewer_tier_on_the_implementers_model_moves_the_adversary_one_tier_more(self):
         tasks = self.by_id(self.args_for(make_plan(self.root, task("a", tier=2, reviewer_tier=2, risk=["data"]))))
@@ -503,7 +521,8 @@ class WorkflowArgsTests(TempDirCase):
         self.assertEqual(tasks["a"]["lenses"], [lens("adversary", "codex", 3)])
         self.assertEqual(tasks["b"]["lenses"], [adversary("codex")])
         self.assertEqual(tasks["c"]["lenses"], [])
-        self.assertEqual(tasks["a"]["chain"][0], {"tier": 2, **step("codex", 2)})
+        self.assertEqual(bare(tasks["a"]["chain"])[0], {"tier": 2, **step("codex", 2)})
+        self.assertEqual(tasks["a"]["chain"][0]["lenses"], tasks["a"]["lenses"])
         self.assertEqual(out["final_review"], review_step("codex", 3))
         self.assertIsNone(out["utility"])
 
@@ -525,10 +544,10 @@ class WorkflowArgsTests(TempDirCase):
         plan = make_plan(self.root, task("a", tier=1, reviewer_tier=2), task("b", tier=2), task("c", tier=3))
         out = self.args_for(plan)
         tasks = self.by_id(out)
-        self.assertEqual(tasks["a"]["chain"][0], {"tier": 1, "model": "haiku", "effort": "medium"})
-        self.assertEqual(tasks["b"]["chain"], [{"tier": 2, "model": "sonnet", "effort": "high"},
+        self.assertEqual(bare(tasks["a"]["chain"])[0], {"tier": 1, "model": "haiku", "effort": "medium"})
+        self.assertEqual(bare(tasks["b"]["chain"]), [{"tier": 2, "model": "sonnet", "effort": "high"},
                                                {"tier": 3, "model": "opus", "effort": "medium"}])
-        self.assertEqual(tasks["c"]["chain"], [{"tier": 3, "model": "opus", "effort": "medium"}])
+        self.assertEqual(bare(tasks["c"]["chain"]), [{"tier": 3, "model": "opus", "effort": "medium"}])
         self.assertEqual(out["final_review"], {"model": "opus", "effort": "high"})
 
     def test_a_tier_without_a_review_effort_reviews_at_its_own_effort(self):

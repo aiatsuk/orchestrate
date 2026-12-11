@@ -6,7 +6,7 @@ effort: high
 argument-hint: <task, plus repo path and branch when not the current one>
 disable-model-invocation: true
 metadata:
-  version: 0.11.0
+  version: 0.12.0
 ---
 
 # Orchestrate
@@ -126,10 +126,10 @@ same files run in sequence, never in parallel; 3 to 8 tasks per wave. Tag a task
 
 Every spawn passes the model and the effort of its row; reviews run at the tier's review effort.
 A risky task's adversary uses the adversary model at its tier's review effort, or the task's
-reviewer tier when that model is the implementer's; the final review is tier 3 (`final_review` in
-the args). `routing.json` is the machine-readable copy of these rows that `plan.py` reads; change
-both together. If the session's model is below the tier 3 model, ask the user to switch before
-planning. Measured results and open hypotheses: `references/routing.md`.
+reviewer tier when that model is the implementer's, chosen again at every escalation tier; the
+final review is tier 3 (`final_review` in the args). `routing.json` is the machine-readable copy
+of these rows that `plan.py` reads; change both together. If the session's model is below the
+tier 3 model, ask the user to switch before planning. Measured results and open hypotheses: `references/routing.md`.
 
 ## Named roles
 
