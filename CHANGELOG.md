@@ -2,6 +2,28 @@
 
 All notable changes to the skill. The format follows Keep a Changelog; versions follow semantic versioning.
 
+## [0.13.0] - 2026-12-13
+
+A passed task now brings back what its implementer left undone or asked, and the prompts after a
+red gate or a resume say what they actually hold.
+
+### Added
+- Every PASS in the execute result carries `open: {not_done, questions}` from the last
+  implementer report (empty lists after a resume at the gate). A green gate does not answer these,
+  so the completion gate in SKILL.md now lists them with the findings to integrate, answer or
+  follow up.
+
+### Changed
+- The top rung's spawn message on Claude Code ends with a finishing-work block, so it does not
+  stop at `medium` effort while work the spec asks for remains (`references/harness-claude.md`).
+- The rework prompt says the gate output is the last lines of each failing command and names the
+  attempt directory with the full logs; a build defect points at that output instead of repeating it.
+
+### Fixed
+- A task resumed at the gate no longer tells its reviewers and its rework implementer that the
+  attempt returned no report; they are told the task resumed at the gate and that the authority
+  holds the report (`references/authority.md`).
+
 ## [0.12.0] - 2026-12-10
 
 A risky task's adversary is chosen again for every tier it escalates to.

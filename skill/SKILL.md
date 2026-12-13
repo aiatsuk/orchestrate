@@ -6,7 +6,7 @@ effort: high
 argument-hint: <task, plus repo path and branch when not the current one>
 disable-model-invocation: true
 metadata:
-  version: 0.12.0
+  version: 0.13.0
 ---
 
 # Orchestrate
@@ -217,9 +217,9 @@ and record in `status.md` that the loop ran by hand. Never narrate a step instea
 5. Commit only if the user asked: by explicit path, conventional message, no AI or tool names, no
    attribution trailers. Otherwise name the staged integration branch in the report.
 6. Completion gate before the final report: every required agent was spawned and either returned
-   or explicitly failed; no agent is still running; every material finding was integrated or
-   listed as a follow-up; the full gate and the final review ran on the integrated tree; nothing
-   is claimed that a spawn or a gate log does not support.
+   or explicitly failed; no agent is still running; every material finding, and every `open` item
+   of a PASS (not done, questions), was integrated, answered or listed as a follow-up; the full gate
+   and the final review ran on the integrated tree; nothing is claimed that a spawn or a gate log does not support.
 7. Report the wave as a table (`scripts/plan.py report execute-args.json execute-result.json`),
    then a final recap written also to `final-report.md`:
 

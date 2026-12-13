@@ -14,7 +14,21 @@
   model. `CLAUDE_CODE_SUBAGENT_MODEL` sets the model of agents that name none; it does not override
   a role's `model` or the `model` the loop passes.
 - Top rung: spawn it with the `Agent` tool, `model: fable` and effort `medium`, the implementer
-  role and the task's spec plus the full defect history.
+  role and the task's spec plus the full defect history. At `medium` this model sometimes ends a
+  long task before the work is done, so end its spawn message with this block:
+
+  > # Finishing work
+  > Avoid stopping while you still owe work the spec asks for. Carry on with work that does not
+  > depend on an answer; nobody can answer during this run, so put open questions in the report
+  > and keep going. You may meet ordinary obstacles like errors, timeouts, locked files, empty
+  > results or failing tools. Diagnose them first, and when they are not real blockers, work
+  > through them with the access you have (wait and retry, fix the command, use another tool or
+  > source) rather than stopping. The hard limits in this message (the worktree, the scope, no
+  > commits, no full-gate, code generation or format-all recipes) are deliberate: leave them
+  > alone, say plainly in the report what they kept you from doing, and look for another way to
+  > finish inside them. Stopping before the Definition of done is met is very rarely right: only
+  > when the task cannot move without a decision from the orchestrator, or when the blocker is
+  > deliberate.
 - Spawn: the `Agent` tool with `model` set to the tier's model name, `effort` set to the tier's
   effort (a review: its review effort), `run_in_background: true`, and a `description` carrying the
   task number so notifications map back to the plan. The tool runs an agent without `effort` at the
