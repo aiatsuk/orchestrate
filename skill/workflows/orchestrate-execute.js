@@ -188,7 +188,8 @@ function implementPrompt(t, step, history, dispatch) {
 }
 
 function reworkPrompt(t, step, report, gate, defects, round, dispatch) {
-  const failing = gate && gate.exit_code !== 0 ? `\n\nGate output (the last lines of each failing command; full logs in ${gate.attempt_dir}):\n${gate.tail}` : ''
+  const failing = gate && gate.exit_code !== 0
+    ? `\n\nGate output (the last lines of each failing command${gate.attempt_dir ? `; full logs in ${gate.attempt_dir}` : ''}):\n${gate.tail}` : ''
   return `${role('implementer')}You are the tier ${step.tier} implementer for rework round ${round} of task ${t.id} (${t.title}).\n` +
     `${specLine(t)} Its Definition of done is unchanged.\n` +
     `The previous attempt, whose changes are staged in the worktree, reported:\n${claims(report)}\n\n` +

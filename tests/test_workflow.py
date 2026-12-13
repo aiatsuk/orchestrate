@@ -134,6 +134,14 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(rework.count("FAILED: expected 2 got 1"), 1)
         self.assertIn("(gate) check: gate command exit 1 (build, blocker). Output: see the gate output below.", rework)
 
+    def test_rework_prompt_names_no_log_folder_when_the_gate_gives_none(self):
+        # a host that maps this loop onto its own gate step may return no attempt_dir
+        gate = {k: v for k, v in red_gate().items() if k != "attempt_dir"}
+        out = self.run_flow(args(task("a")), {"gate:a:L0r0": [gate]})
+        rework = next(c["prompt"] for c in out["calls"] if c["label"] == "rework:a:L0r1")
+        self.assertIn("Gate output (the last lines of each failing command):", rework)
+        self.assertNotIn("undefined", rework)
+
     def test_rework_prompt_keeps_the_scenario_of_review_defects(self):
         out = self.run_flow(args(task("a")), {"review:a:conformance:L0r0": [fail(defect(summary="off by one"))]})
         rework = next(c["prompt"] for c in out["calls"] if c["label"] == "rework:a:L0r1")
