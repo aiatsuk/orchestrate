@@ -9,15 +9,17 @@ red gate or a resume say what they actually hold.
 
 ### Added
 - Every PASS in the execute result carries `open: {not_done, questions}` from the last
-  implementer report (empty lists after a resume at the gate). A green gate does not answer these,
+  implementer report (empty lists after a resume at the gate, where the authority holds the report,
+  so empty there means "not known here"). A green gate does not answer these,
   so the completion gate in SKILL.md now lists them with the findings to integrate, answer or
   follow up.
 
 ### Changed
 - The top rung's spawn message on Claude Code ends with a finishing-work block, so it does not
   stop at `medium` effort while work the spec asks for remains (`references/harness-claude.md`).
-- The rework prompt says the gate output is the last lines of each failing command and names the
-  attempt directory with the full logs; a build defect points at that output instead of repeating it.
+- The rework prompt says the gate output is the last lines of each failing command and, when the
+  gate gives an attempt directory, names it as the place of the full logs; a build defect points
+  at that output instead of repeating it.
 
 ### Fixed
 - A task resumed at the gate no longer tells its reviewers and its rework implementer that the
