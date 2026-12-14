@@ -46,7 +46,8 @@
 - If the `codex` binary on `PATH` hangs when run without a terminal, try the binary bundled with the
   desktop application; the CLI prints a version string instantly when it works.
 - Usage: token counts are not exposed to the orchestrator. Record thread names and session ids in
-  `status.md`; attribute usage afterwards with `evals/codex_usage.py --latest` (per thread, per model,
+  `status.md`; attribute usage afterwards with `<orchestrate repository>/evals/codex_usage.py --latest` (not
+  installed with the skill; per thread, per model,
   cache hit rate, rate-limit window delta).
 - Install: symlink or copy `skill/` to `~/.agents/skills/orchestrate/` (user scope) or
   `.agents/skills/orchestrate/` in a repo. `./install.sh` does the user scope.
@@ -91,5 +92,5 @@
 - Structured output: the runtime sends Codex a strict variant of each schema (no extra properties,
   every property required) and validates the answer against the original; an invalid answer is
   retried once with the validation errors, then the agent counts as failed and the task is BLOCKED.
-- Per-agent event streams go to `<run dir>/agents/`; usage attribution stays `evals/codex_usage.py`.
+- Per-agent event streams go to `<run dir>/agents/`; usage attribution stays `<orchestrate repository>/evals/codex_usage.py`.
 

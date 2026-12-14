@@ -107,5 +107,6 @@
 - Read-only review stays a convention here (the reviewer keeps Bash). The loop checks it: the export
   refuses a staged tree that differs from the one the gate saw, and `verify-clean` refuses unstaged
   or untracked changes.
-- Usage after the run: `python3 evals/claude_usage.py --session-dir <session dir>` (per agent, per
-  model, cache hit rate), or `--workflow-dir` for one run.
+- Usage after the run: `python3 <orchestrate repository>/evals/claude_usage.py --session-dir <session dir>`
+  (per agent, per model, cache hit rate), or `--workflow-dir` for one run. The script is not
+  installed with the skill.

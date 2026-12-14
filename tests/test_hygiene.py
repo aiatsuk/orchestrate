@@ -30,6 +30,23 @@ class HygieneTests(unittest.TestCase):
         offenders = [str(p.relative_to(REPO)) for p, text in text_files() if HOME_PATH.search(text)]
         self.assertEqual(offenders, [])
 
+    def test_installed_skill_names_no_repository_only_paths_as_its_own(self):
+        # install.sh installs only skill/, so an `evals/...` or `examples/...` path in the
+        # orchestrator's instructions points at a file that is not there unless the same sentence
+        # (or table row) says it lives in the orchestrate repository. Evidence pointers in
+        # references/routing.md are not instructions and are not checked.
+        path_ref = re.compile(r"`(?:python3 )?(evals|examples)/")
+        files = [REPO / "skill" / "SKILL.md", *sorted((REPO / "skill" / "references").glob("harness-*.md"))]
+        offenders = []
+        for path in files:
+            text = " ".join(path.read_text().split())
+            for piece in re.split(r"(?<=[.:;|])\s", text):
+                if path_ref.search(piece) and "orchestrate repository" not in piece:
+                    offenders.append(f"{path.relative_to(REPO)}: {piece}")
+        self.assertEqual(offenders, [])
+        self.assertFalse((REPO / "skill" / "evals").exists())
+        self.assertFalse((REPO / "skill" / "examples").exists())
+
     def test_scripts_are_executable(self):
         for script in (REPO / "skill" / "scripts").iterdir():
             self.assertTrue(os.access(script, os.X_OK), script.name)

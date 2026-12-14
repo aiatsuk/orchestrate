@@ -25,6 +25,9 @@ red gate or a resume say what they actually hold.
 - A task resumed at the gate no longer tells its reviewers and its rework implementer that the
   attempt returned no report; they are told the task resumed at the gate and that the authority
   holds the report (`references/authority.md`).
+- The skill text no longer names `evals/` and `examples/` paths as if they sat next to it: only
+  `skill/` is installed, so the usage scripts are named as files of the orchestrate repository and
+  the plan example points at the docstring of `scripts/plan.py`.
 
 ## [0.12.0] - 2026-12-10
 
