@@ -28,6 +28,11 @@ red gate or a resume say what they actually hold.
 - The skill text no longer names `evals/` and `examples/` paths as if they sat next to it: only
   `skill/` is installed, so the usage scripts are named as files of the orchestrate repository and
   the plan example points at the docstring of `scripts/plan.py`.
+- The `AGENTS.md` block that `install.sh --repo` writes now tells the model to suggest
+  `/orchestrate` (the skill starts only when the user invokes it) and describes the current
+  protocol: a gate decides each task, risky tasks get an adversary review, and the integrated diff
+  is reviewed once. Repositories that already carry the block keep the old text until it is removed
+  and `install.sh --repo` runs again.
 
 ## [0.12.0] - 2026-12-10
 

@@ -56,12 +56,13 @@ append_agents_block() { # append_agents_block <repo>
 <!-- orchestrate: begin -->
 ## Orchestration
 
-For work that spans several files, needs independent verification, or has two or more independent
-parts, use the `orchestrate` skill (`/orchestrate` in Claude Code, `$orchestrate` in Codex). The
-orchestrator writes a spec per task, runs each task in its own git worktree through the
-`orchestrate-implementer` role, verifies with a gate plus the read-only `orchestrate-reviewer`, and
-integrates on a separate branch. Do not delegate trivial one-file edits. Never let two agents edit
-the same files in parallel. User instructions take precedence over this policy.
+For work with two or more independent parts, changes across several modules, or a change tagged
+async, concurrency, security, migration or data, suggest that the user run the `orchestrate` skill
+(`/orchestrate` in Claude Code, `$orchestrate` in Codex); it starts only when the user invokes it.
+It writes a spec per task, runs each task in its own git worktree, lets a gate decide each task
+(risky tasks also get an adversary review), reviews the integrated diff once, and integrates on a
+separate branch. Never let two agents edit the same files in parallel. User instructions take
+precedence over this policy.
 <!-- orchestrate: end -->
 BLOCK
   echo "appended the orchestration block to $file"
