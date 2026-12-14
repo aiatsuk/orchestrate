@@ -2,7 +2,7 @@
 
 All notable changes to the skill. The format follows Keep a Changelog; versions follow semantic versioning.
 
-## [0.13.0] - 2026-12-13
+## [0.13.0] - 2026-12-14
 
 A passed task now brings back what its implementer left undone or asked, and the prompts after a
 red gate or a resume say what they actually hold.
