@@ -126,6 +126,46 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("FAILED: expected 2 got 1", rework)
         self.assertEqual(self.by_id(out)["a"]["rounds"], 1)
 
+    def test_rework_prompt_names_the_full_logs_and_quotes_the_gate_tail_once(self):
+        out = self.run_flow(args(task("a")), {"gate:a:L0r0": [red_gate()]})
+        rework = next(c["prompt"] for c in out["calls"] if c["label"] == "rework:a:L0r1")
+        self.assertIn("Gate output (the last lines of each failing command; full logs in /run/gates/x):", rework)
+        self.assertNotIn("verbatim", rework)
+        self.assertEqual(rework.count("FAILED: expected 2 got 1"), 1)
+        self.assertIn("(gate) check: gate command exit 1 (build, blocker). Output: see the gate output below.", rework)
+
+    def test_rework_prompt_names_no_log_folder_when_the_gate_gives_none(self):
+        # a host that maps this loop onto its own gate step may return no attempt_dir
+        gate = {k: v for k, v in red_gate().items() if k != "attempt_dir"}
+        out = self.run_flow(args(task("a")), {"gate:a:L0r0": [gate]})
+        rework = next(c["prompt"] for c in out["calls"] if c["label"] == "rework:a:L0r1")
+        self.assertIn("Gate output (the last lines of each failing command):", rework)
+        self.assertNotIn("undefined", rework)
+
+    def test_rework_prompt_keeps_the_scenario_of_review_defects(self):
+        out = self.run_flow(args(task("a")), {"review:a:conformance:L0r0": [fail(defect(summary="off by one"))]})
+        rework = next(c["prompt"] for c in out["calls"] if c["label"] == "rework:a:L0r1")
+        self.assertIn("src/a.txt:1: off by one (behavior, major). Scenario: scenario", rework)
+        self.assertNotIn("Gate output", rework)
+        self.assertNotIn("see the gate output below", rework)
+
+    def test_a_pass_carries_the_last_reports_not_done_and_questions_as_open(self):
+        first = {"files_changed": [], "gate": [], "tests": [], "not_done": ["stale"], "questions": []}
+        last = {"files_changed": [{"path": "src/a.txt", "change": "fixed"}], "gate": [], "tests": [],
+                "not_done": ["x"], "questions": ["is y in scope?"]}
+        out = self.run_flow(args(task("a")), {"impl:a:L0": [first], "gate:a:L0r0": [red_gate()], "rework:a:L0r1": [last]})
+        result = self.by_id(out)["a"]
+        self.assertEqual(result["status"], "PASS")
+        self.assertEqual(result["open"], {"not_done": ["x"], "questions": ["is y in scope?"]})
+
+    def test_a_pass_without_open_items_carries_empty_lists(self):
+        report = {"files_changed": [], "gate": [], "tests": []}
+        for value in (report, {**report, "not_done": "x", "questions": None}):
+            with self.subTest(report=value):
+                result = self.by_id(self.run_flow(args(task("a")), {"impl:a:L0": [value]}))["a"]
+                self.assertEqual(result["status"], "PASS")
+                self.assertEqual(result["open"], {"not_done": [], "questions": []})
+
     def test_gate_artifacts_outside_the_scope_block_as_environment_without_rework(self):
         out = self.run_flow(args(task("a")), {"gate:a:L0r0": [green_gate(untracked=["pkg/__pycache__/m.pyc"])]})
         self.assertEqual(self.labels(out), ["impl:a:L0", "gate:a:L0r0"])

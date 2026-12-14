@@ -69,6 +69,27 @@ class InstallTests(unittest.TestCase):
             run("--repo", str(repo), "--force")
             self.assertIn("name = \"orchestrate-explorer\"", (repo / ".codex/agents/orchestrate-explorer.toml").read_text())
 
+    def test_repo_scope_block_suggests_the_skill_and_matches_the_protocol(self):
+        # The skill cannot be started by the model, and since 0.11.0 a gate decides each task; the
+        # block that loads in every session of the target repository must say both.
+        import json
+        risky = json.loads((REPO / "skill/routing.json").read_text())["risky_tags"]
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "proj"; repo.mkdir()
+            proc = run("--repo", str(repo))
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            text = (repo / "AGENTS.md").read_text()
+            block = text[text.index("<!-- orchestrate: begin -->"):text.index("<!-- orchestrate: end -->")]
+            flat = " ".join(block.split())
+            self.assertIn("suggest that the user run the `orchestrate` skill", flat)
+            self.assertIn("it starts only when the user invokes it", flat)
+            self.assertIn("lets a gate decide each task", flat)
+            self.assertIn("reviews the integrated diff once", flat)
+            self.assertNotIn("use the `orchestrate` skill", flat)
+            self.assertNotIn("orchestrate-reviewer", flat)
+            for tag in risky:
+                self.assertIn(tag, flat)
+
 
 if __name__ == "__main__":
     unittest.main()

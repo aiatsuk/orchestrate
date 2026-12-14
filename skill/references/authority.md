@@ -58,7 +58,7 @@ task as BLOCKED with that reason, for example an exhausted budget or a non-conve
 this task, for example when an implementer reported before an earlier loop stopped. The loop then
 skips the dispatch, implementer and collect steps of the first round and starts at the gate; the
 review, rework and finish steps follow exactly as usual, and later rounds dispatch as usual. The
-reviewers of that first round get no implementer claims and verify the staged diff alone. Without
+reviewers of that first round are told the task resumed at the gate and verify the staged diff alone. Without
 the field, or with `null`, nothing changes; any other value, the empty string included, blocks the task.
 
 A non-zero `exit_code` from dispatch, rework, review-open or review-close blocks the task with

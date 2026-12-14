@@ -6,7 +6,7 @@ effort: high
 argument-hint: <task, plus repo path and branch when not the current one>
 disable-model-invocation: true
 metadata:
-  version: 0.12.0
+  version: 0.13.0
 ---
 
 # Orchestrate
@@ -30,7 +30,7 @@ drives them (implement, gate, risky-task review, rework, escalate, export) runs 
 | Resume with context | `SendMessage` to the agent | `followup_task` or `send_input`, whichever the version exposes |
 | Close | not needed | `close_agent` if exposed |
 | Run directory | `~/.claude/orchestrate/runs/<date>-<slug>/` | `~/.local/share/orchestrate/runs/<date>-<slug>/` (`~/.codex` and `~/.agents` are sandbox-protected) |
-| Usage attribution | the completion notification per agent | `evals/codex_usage.py --latest` after the run |
+| Usage attribution | the completion notification per agent | the orchestrate repository's `evals/codex_usage.py --latest`, if checked out |
 
 Details and quirks: `references/harness-claude.md`, `references/harness-codex.md`; helper scripts in `scripts/`.
 
@@ -94,7 +94,7 @@ that and stop rather than doing the delegated work in the orchestrator thread.
 
 ## Phase 1: Plan
 
-Write `plan.json` in the run directory (format in `scripts/plan.py`; example `examples/plan.json`):
+Write `plan.json` in the run directory (format and example in the docstring of `scripts/plan.py`):
 per task an id, title, spec file, literal scope paths, tier, dependencies, gate commands, risk tags
 and reviewer tier. Run `scripts/plan.py check plan.json --check-files` and fix every error it lists;
 it refuses cycles, unknown dependencies, globs and overlapping scopes that are not serialized. Then
@@ -216,10 +216,10 @@ and record in `status.md` that the loop ran by hand. Never narrate a step instea
    integration worktree. Close agents if the harness exposes it.
 5. Commit only if the user asked: by explicit path, conventional message, no AI or tool names, no
    attribution trailers. Otherwise name the staged integration branch in the report.
-6. Completion gate before the final report: every required agent was spawned and either returned
-   or explicitly failed; no agent is still running; every material finding was integrated or
-   listed as a follow-up; the full gate and the final review ran on the integrated tree; nothing
-   is claimed that a spawn or a gate log does not support.
+6. Completion gate before the final report: every required agent was spawned and either returned or explicitly
+   failed; no agent is still running; every material finding, and every `open` item of a PASS (not done, questions;
+   empty after a resume at the gate, where the authority holds the report), was integrated, answered or listed as
+   a follow-up; the full gate and the final review ran on the integrated tree; nothing is claimed that a spawn or a gate log does not support.
 7. Report the wave as a table (`scripts/plan.py report execute-args.json execute-result.json`),
    then a final recap written also to `final-report.md`:
 
@@ -227,9 +227,9 @@ and record in `status.md` that the loop ran by hand. Never narrate a step instea
 |---|------|------|--------|------|--------|--------|----------|
 
 Include per task the implementer's and the reviewers' tiers and duration; token counts when the
-harness reports them, otherwise the session ids so usage can be attributed later. After the run,
-paste the per-model table of `evals/claude_usage.py --session-dir <session dir>` (Claude Code) or
-`evals/codex_usage.py --latest` with the rate-limit window delta (Codex). State the skill version
+harness reports them, otherwise the session ids so usage can be attributed later. Where the orchestrate
+repository is checked out, paste the per-model table of its `evals/claude_usage.py --session-dir <session dir>`
+(Claude Code) or `evals/codex_usage.py --latest` with the window delta (Codex). State the skill version
 from this file's frontmatter, so results can be compared across versions.
 
 ## Anti-patterns

@@ -244,6 +244,28 @@ class AuthorityWorkflowTests(unittest.TestCase):
         res = self.result(out, "a")
         self.assertEqual((res["status"], res["rounds"]), ("PASS", 0))
 
+    def test_reviewers_of_a_resumed_task_are_told_it_resumed_and_its_pass_has_no_open_items(self):
+        out = self.run_flow(args(task("a")), {"prepare:a": [self.resumed_prepare(resume_at="gate")]})
+        prompt = self.prompt(out, "review:a:r0:conformance")
+        self.assertIn("resumed at the gate: the authority holds this attempt's report; verify the staged diff itself", prompt)
+        self.assertNotIn("returned no report", prompt)
+        res = self.result(out, "a")
+        self.assertEqual(res["status"], "PASS")
+        self.assertEqual(res["open"], {"not_done": [], "questions": []})
+
+    def test_the_rework_of_a_resumed_task_is_told_it_resumed(self):
+        out = self.run_flow(args(task("a")), {"prepare:a": [self.resumed_prepare(resume_at="gate")],
+                                              "gate:a:L0r0": [red_gate()]})
+        prompt = self.prompt(out, "rework:a:L0r1")
+        self.assertIn("resumed at the gate", prompt)
+        self.assertNotIn("returned no report", prompt)
+
+    def test_a_governed_pass_carries_the_implementers_open_items(self):
+        report = {"files_changed": [], "gate": [], "tests": [], "not_done": ["x"], "questions": ["q?"]}
+        res = self.result(self.run_flow(args(task("a")), {"impl:a:L0": [report]}), "a")
+        self.assertEqual(res["status"], "PASS")
+        self.assertEqual(res["open"], {"not_done": ["x"], "questions": ["q?"]})
+
     def test_a_resumed_task_with_a_red_gate_is_reworked_through_a_dispatch(self):
         out = self.run_flow(args(task("a")), {"prepare:a": [self.resumed_prepare(resume_at="gate")],
                                               "gate:a:L0r0": [red_gate()]})

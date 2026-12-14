@@ -2,6 +2,38 @@
 
 All notable changes to the skill. The format follows Keep a Changelog; versions follow semantic versioning.
 
+## [0.13.0] - 2026-12-14
+
+A passed task now brings back what its implementer left undone or asked, and the prompts after a
+red gate or a resume say what they actually hold.
+
+### Added
+- Every PASS in the execute result carries `open: {not_done, questions}` from the last
+  implementer report (empty lists after a resume at the gate, where the authority holds the report,
+  so empty there means "not known here"). A green gate does not answer these,
+  so the completion gate in SKILL.md now lists them with the findings to integrate, answer or
+  follow up.
+
+### Changed
+- The top rung's spawn message on Claude Code ends with a finishing-work block, so it does not
+  stop at `medium` effort while work the spec asks for remains (`references/harness-claude.md`).
+- The rework prompt says the gate output is the last lines of each failing command and, when the
+  gate gives an attempt directory, names it as the place of the full logs; a build defect points
+  at that output instead of repeating it.
+
+### Fixed
+- A task resumed at the gate no longer tells its reviewers and its rework implementer that the
+  attempt returned no report; they are told the task resumed at the gate and that the authority
+  holds the report (`references/authority.md`).
+- The skill text no longer names `evals/` and `examples/` paths as if they sat next to it: only
+  `skill/` is installed, so the usage scripts are named as files of the orchestrate repository and
+  the plan example points at the docstring of `scripts/plan.py`.
+- The `AGENTS.md` block that `install.sh --repo` writes now tells the model to suggest
+  `/orchestrate` (the skill starts only when the user invokes it) and describes the current
+  protocol: a gate decides each task, risky tasks get an adversary review, and the integrated diff
+  is reviewed once. Repositories that already carry the block keep the old text until it is removed
+  and `install.sh --repo` runs again.
+
 ## [0.12.0] - 2026-12-10
 
 A risky task's adversary is chosen again for every tier it escalates to.

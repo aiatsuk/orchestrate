@@ -80,10 +80,14 @@ Execute result format (written by the workflow script and by the Codex driver):
               "tier", "level", "rounds", "gate": <gate object>,
               "reviews": [{"lens", "model", "verdict", "defects": <int>}],
               "patch", "sha256", "tree", "files",
-              "history": [{"level", "round", "gate_exit", "defects": [...]}]}]}
+              "history": [{"level", "round", "gate_exit", "defects": [...]}],
+              "open": {"not_done": [...], "questions": [...]}}]}
 
   `tier` is the tier that produced the result and `level` its index in the task's chain; the
-  fields after `reason` may be absent for a task that did not pass.
+  fields after `reason` may be absent for a task that did not pass. `open` (on a PASS) carries
+  what the last implementer reported as not done and its questions; a green gate does not answer them.
+  After a resume at the gate both lists are empty because the authority holds that attempt's report:
+  empty then means "not known here", so read the open items from the authority's copy.
 
 `validate(instance, schema)` checks an object against the JSON Schema subset the result schemas
 use (type, properties, required, items, enum) and returns a list of error strings.
