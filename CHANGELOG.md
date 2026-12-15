@@ -2,6 +2,23 @@
 
 All notable changes to the skill. The format follows Keep a Changelog; versions follow semantic versioning.
 
+## [0.13.3] - 2026-12-15
+
+The skill's opening now agrees with its delegation gate, and three more relay cases are tested.
+
+### Fixed
+- The opening of `SKILL.md` said the orchestrator never implements anything itself, while the
+  delegation gate a few lines down tells it to make the change directly on the root-only and root
+  plus review paths. A model that follows the opening closely could delegate a one-line edit or
+  refuse a root path. The opening now says the no-implementing rule holds unless the gate picks a
+  root path. The gate itself is unchanged.
+
+### Added
+- Tests for a relay that wraps the `blocked` text in quote marks at the review-open, review-close
+  and finish steps under an authority: a real refusal, wrapped once or twice, still stops the task
+  and is shown without the added quote marks, and an empty `blocked`, wrapped once or twice, lets
+  the task go on. The loop itself is unchanged apart from its version.
+
 ## [0.13.2] - 2026-12-15
 
 A relay that returns every text with its quote marks no longer sends a correct task to rework.

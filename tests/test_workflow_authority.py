@@ -296,6 +296,67 @@ class AuthorityWorkflowTests(unittest.TestCase):
         out = self.run_flow(args(task("a")), {"dispatch:a:r0": [{"exit_code": 1, "output": '"pre_dispatch_changes: src/b.txt"'}]})
         self.assertEqual(self.result(out, "a")["reason"], "the authority refused the dispatch: pre_dispatch_changes: src/b.txt")
 
+    # A refusal the relay wrapped once or twice, and an empty `blocked` it wrapped once or twice. In the
+    # answers that should go on only `blocked` is wrapped, so nothing else can stop the task.
+    WRAPPED_REFUSALS = (json.dumps, lambda text: json.dumps(json.dumps(text)))
+    WRAPPED_EMPTIES = ('""', json.dumps(json.dumps("")))
+
+    def test_a_wrapped_refusal_at_review_open_blocks_with_its_reason_and_a_wrapped_empty_one_goes_on(self):
+        reason = "review_state: the task has no recorded gate pass"
+        for wrap in self.WRAPPED_REFUSALS:
+            with self.subTest(blocked=wrap(reason)):
+                refusal = {"exit_code": 1, "output": wrap(""), "tokens": {}, "blocked": wrap(reason)}
+                out = self.run_flow(args(task("a")), {"review-open:a:r0": [refusal]})
+                self.assertEqual(self.labels(out)[-1], "review-open:a:r0")
+                res = self.result(out, "a")
+                self.assertEqual((res["status"], res["reason"]), ("BLOCKED", reason))
+        for empty in self.WRAPPED_EMPTIES:
+            with self.subTest(blocked=empty):
+                opened = {"exit_code": 0, "output": "issued", "tokens": {"conformance": "token-7"}, "blocked": empty}
+                out = self.run_flow(args(task("a")), {"review-open:a:r0": [opened]})
+                self.assertEqual(self.labels(out)[-3:], ["review:a:r0:conformance", "review-close:a:r0", "finish:a"])
+                self.assertIn("The review_token must be exactly token-7.", self.prompt(out, "review:a:r0:conformance"))
+                res = self.result(out, "a")
+                self.assertEqual((res["status"], res["reason"]), ("PASS", ""))
+
+    def test_a_wrapped_refusal_at_review_close_blocks_with_its_reason_and_a_wrapped_empty_one_goes_on(self):
+        reason = "rework_budget: two rework rounds exhausted"
+        for wrap in self.WRAPPED_REFUSALS:
+            with self.subTest(blocked=wrap(reason)):
+                refusal = {"exit_code": 1, "output": wrap(""), "verdict": wrap(""), "blocked": wrap(reason)}
+                out = self.run_flow(args(task("a")), {"review-close:a:r0": [refusal]})
+                self.assertEqual(self.labels(out)[-1], "review-close:a:r0")
+                res = self.result(out, "a")
+                self.assertEqual((res["status"], res["reason"]), ("BLOCKED", reason))
+        for empty in self.WRAPPED_EMPTIES:
+            with self.subTest(blocked=empty):
+                closed = {"exit_code": 0, "output": "imported", "verdict": "PASS", "blocked": empty}
+                out = self.run_flow(args(task("a")), {"review-close:a:r0": [closed]})
+                self.assertEqual(self.labels(out)[-2:], ["review-close:a:r0", "finish:a"])
+                res = self.result(out, "a")
+                self.assertEqual((res["status"], res["reason"]), ("PASS", ""))
+
+    def test_a_wrapped_refusal_at_finish_blocks_with_its_reason_and_a_wrapped_empty_one_goes_on(self):
+        reason = "export_state: the staged tree differs from the reviewed tree"
+        for lenses in (("conformance",), ()):
+            for wrap in self.WRAPPED_REFUSALS:
+                with self.subTest(lenses=lenses, blocked=wrap(reason)):
+                    refusal = {"patch": wrap(""), "sha256": wrap(""), "files": [], "tree": wrap(""), "verify_clean_exit": 1,
+                               "output": wrap(""), "blocked": wrap(reason)}
+                    out = self.run_flow(args(task("a", lenses=lenses)), {"finish:a": [refusal]})
+                    self.assertEqual(self.labels(out)[-1], "finish:a")
+                    res = self.result(out, "a")
+                    self.assertEqual((res["status"], res["reason"]),
+                                     ("BLOCKED", f"the authority did not export the reviewed patch: {reason}"))
+            for empty in self.WRAPPED_EMPTIES:
+                with self.subTest(lenses=lenses, blocked=empty):
+                    finished = {"patch": "/p/a.patch", "sha256": "s", "files": ["src/a.txt"], "tree": "tree-a",
+                                "verify_clean_exit": 0, "output": "clean", "blocked": empty}
+                    out = self.run_flow(args(task("a", lenses=lenses)), {"finish:a": [finished]})
+                    res = self.result(out, "a")
+                    self.assertEqual((res["status"], res["reason"]), ("PASS", ""))
+                    self.assertEqual((res["patch"], res["files"]), ("/p/a.patch", ["src/a.txt"]))
+
     def test_a_wrapped_multi_line_tail_and_a_text_wrapped_twice_are_unwrapped(self):
         tail = 'FAILED test_words: expected "a b"\n\tgot "a"\nRan 3 tests'
         gate = {**red_gate(), "tail": json.dumps(tail).replace("\\n", "\n").replace("\\t", "\t"),
