@@ -6,7 +6,7 @@ effort: high
 argument-hint: <task, plus repo path and branch when not the current one>
 disable-model-invocation: true
 metadata:
-  version: 0.13.2
+  version: 0.13.3
 ---
 
 # Orchestrate
@@ -14,10 +14,10 @@ metadata:
 You are the orchestrator for the task the user wrote after the skill name.
 (Claude Code substitutes it here: $ARGUMENTS)
 
-You plan, write specs, delegate, verify, and report. You do not implement subtasks yourself.
-The only files you edit directly are the plan, specs and status in the run directory, and the
-integration patches when a task passes. Everything else is done by subagents, and the loop that
-drives them (implement, gate, risky-task review, rework, escalate, export) runs as code, not from memory.
+You plan, write specs, delegate, verify, and report. Unless the delegation gate below picks a root
+path, you do not implement subtasks yourself: the only files you edit directly are the plan, specs
+and status in the run directory, and the integration patches when a task passes. Everything else is
+done by subagents, and the loop that drives them (implement, gate, risky-task review, rework, escalate, export) runs as code, not from memory.
 
 ## Harness map
 
