@@ -480,6 +480,46 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual((result["gate"]["tail"], result["gate"]["results"][0]["outcome"]), ("", ""))
         self.assertEqual(result["open"], {"not_done": ['""'], "questions": ['"is y in scope?"']})
 
+    def test_the_live_gate_answer_shape_with_wrapped_texts_passes_at_round_0(self):
+        # Every top-level text of the gate answer is its JSON token, as a relay returned it in a live run;
+        # the texts inside `results` are plain. The finish answer is wrapped the same way.
+        gate = green_gate(attempt_dir='""', tail='""', tree='"tree-a"', head='"head-a"', blocked='""',
+                          results=[{"command": "check a", "rc": 0, "outcome": "ok", "log": "1.log"}])
+        finish = {"patch": '"/p"', "sha256": '"s"', "files": ['"a.txt"'], "tree": '"tree-a"', "verify_clean_exit": 0, "output": '""'}
+        out = self.run_flow(args(task("a")), {"gate:a:L0r0": [gate], "finish:a": [finish]})
+        self.assertEqual(self.labels(out), ["impl:a:L0", "gate:a:L0r0", "review:a:conformance:L0r0", "finish:a"])
+        result = self.by_id(out)["a"]
+        self.assertEqual((result["status"], result["rounds"], result["history"]), ("PASS", 0, []))
+        self.assertEqual((result["gate"]["head"], result["tree"], result["patch"], result["files"]), ("head-a", "tree-a", "/p", ["a.txt"]))
+        review = next(c["prompt"] for c in out["calls"] if c["label"] == "review:a:conformance:L0r0")
+        self.assertIn("staged tree tree-a)", review)
+
+    def test_a_wrapped_scaffold_head_is_the_expected_head_and_a_wrapped_moved_head_is_still_a_defect(self):
+        scaffold = {"exit_code": 0, "output": '"applied"', "head": '"base-b"'}
+        out = self.run_flow(args(task("a"), task("b", deps=["a"])),
+                            {"scaffold:b": [scaffold], "gate:b:L0r0": [green_gate(head='"base-b"', tree='"tree-b"')]})
+        self.assertEqual((self.by_id(out)["b"]["status"], self.by_id(out)["b"]["rounds"]), ("PASS", 0))
+        for head in ("c0ffee", '"c0ffee"'):
+            with self.subTest(head=head):
+                out = self.run_flow(args(task("a")), {"gate:a:L0r0": [green_gate(head=head, tree='"tree-a"')]})
+                rework = next(c["prompt"] for c in out["calls"] if c["label"] == "rework:a:L0r1")
+                self.assertIn("HEAD moved from head-a to c0ffee: the work was committed", rework)
+                self.assertNotIn("review:a:conformance:L0r0", self.labels(out))
+
+    def test_implementer_reports_and_reviewer_verdicts_keep_wrapped_texts(self):
+        report = {"files_changed": [{"path": '"a.txt"', "change": '"edited"'}], "gate": [], "tests": [],
+                  "not_done": ['"x"'], "questions": ['"y?"']}
+        verdict = fail(defect(file='"src/a.txt"', summary='"counts twice"'))
+        out = self.run_flow(args(task("a")), {"impl:a:L0": [report], "review:a:conformance:L0r0": [verdict],
+                                              "rework:a:L0r1": [report]})
+        rework = next(c["prompt"] for c in out["calls"] if c["label"] == "rework:a:L0r1")
+        self.assertIn('- "a.txt": "edited"', rework)
+        self.assertIn('"src/a.txt":1: "counts twice"', rework)
+        result = self.by_id(out)["a"]
+        self.assertEqual(result["status"], "PASS")
+        self.assertEqual(result["open"], {"not_done": ['"x"'], "questions": ['"y?"']})
+        self.assertEqual(result["history"][0]["defects"][0]["summary"], '"counts twice"')
+
     def test_adversary_does_not_rerun_the_full_gate(self):
         out = self.run_flow(args(task("a", risky=True)))
         calls = {c["label"]: c for c in out["calls"]}

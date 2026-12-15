@@ -40,8 +40,13 @@ Under an authority a task ends PASS, BLOCKED or SKIPPED, never ESCALATE.
 
 Each subcommand prints one JSON object. Any result may carry `blocked`: a non-empty reason ends the
 task as BLOCKED with that reason, for example an exhausted budget or a non-converging finding.
-The loop reads a text field of a relayed result that holds only quote marks and whitespace as
-empty, so a relay that returns an empty `blocked` as `"\"\""` does not block the task.
+A relay agent sometimes returns a text as its JSON token, quote marks included. The loop therefore
+reads, at any depth of a relayed result, a text that holds only quote marks and whitespace as empty,
+and a text that is the JSON literal of a text as the text it encodes, repeated for a text wrapped
+twice. An empty `blocked` returned as `"\"\""` does not block the task, a commit hash returned as
+`"\"abc123\""` compares equal to `abc123`, and a wrapped reason blocks with the text inside the quote
+marks. Any other text, for example `"a" and "b"`, is kept as it is. Implementer reports and reviewer
+verdicts are not relayed and are read as they arrive.
 
 | Subcommand | When | Result |
 | --- | --- | --- |
