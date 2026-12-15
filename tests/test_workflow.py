@@ -469,6 +469,17 @@ class WorkflowTests(unittest.TestCase):
             self.assertIn("600000 ms", prompt)
             self.assertIn("never write or guess the output", prompt)
 
+    def test_quoted_empty_texts_in_relay_answers_read_as_empty_but_reports_are_left_alone(self):
+        gate = green_gate(head="head-a", tail='""', results=[{"command": "check", "rc": 0, "outcome": '"\'\'"', "log": "1.log"}])
+        report = {"files_changed": [{"path": "a.txt", "change": "edited"}], "gate": [], "tests": [],
+                  "not_done": ['""'], "questions": ['"is y in scope?"']}
+        finish = {"patch": "/p", "sha256": "s", "files": ["a.txt"], "tree": "tree-a", "verify_clean_exit": 0, "output": " '' "}
+        out = self.run_flow(args(task("a")), {"impl:a:L0": [report], "gate:a:L0r0": [gate], "finish:a": [finish]})
+        result = out["result"]["tasks"][0]
+        self.assertEqual(result["status"], "PASS")
+        self.assertEqual((result["gate"]["tail"], result["gate"]["results"][0]["outcome"]), ("", ""))
+        self.assertEqual(result["open"], {"not_done": ['""'], "questions": ['"is y in scope?"']})
+
     def test_adversary_does_not_rerun_the_full_gate(self):
         out = self.run_flow(args(task("a", risky=True)))
         calls = {c["label"]: c for c in out["calls"]}

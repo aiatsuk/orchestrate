@@ -40,6 +40,8 @@ Under an authority a task ends PASS, BLOCKED or SKIPPED, never ESCALATE.
 
 Each subcommand prints one JSON object. Any result may carry `blocked`: a non-empty reason ends the
 task as BLOCKED with that reason, for example an exhausted budget or a non-converging finding.
+The loop reads a text field of a relayed result that holds only quote marks and whitespace as
+empty, so a relay that returns an empty `blocked` as `"\"\""` does not block the task.
 
 | Subcommand | When | Result |
 | --- | --- | --- |

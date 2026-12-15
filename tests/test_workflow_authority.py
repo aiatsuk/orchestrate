@@ -163,6 +163,42 @@ class AuthorityWorkflowTests(unittest.TestCase):
         out = self.run_flow(args(task("a")), {"collect:a:r0": [{"exit_code": 1, "output": "", "accepted": False, "blocked": "support_budget exhausted"}]})
         self.assertEqual(self.result(out, "a")["status"], "BLOCKED")
 
+    # The collect answer a relay returned in a live run: every empty text the helper printed came back
+    # as a text of two quote marks.
+    QUOTED_EMPTY_COLLECT = {"exit_code": 0, "output": "imported from the host journal", "blocked": '""', "worktree": '""',
+                            "branch": '""', "head": '""', "worktree_id": '""', "spec_sha256": '""', "dispatch": '""',
+                            "accepted": True, "tokens": {}, "verdict": '""'}
+
+    def test_a_relay_answer_with_quoted_empty_texts_reads_as_empty_and_the_task_reaches_its_gate(self):
+        gate = {"attempt_dir": "/g", "exit_code": 0, "results": [{"command": "check", "rc": 0, "outcome": "' '", "log": "1.log"}],
+                "tail": "\u201c\u201d", "tree": "tree-a", "dirty": False, "unstaged": [], "untracked": [], "outside_scope": [],
+                "head": "head-a", "blocked": '""'}
+        out = self.run_flow(args(task("a")), {"collect:a:r0": [self.QUOTED_EMPTY_COLLECT], "gate:a:L0r0": [gate],
+                                              "review-close:a:r0": [{"exit_code": 0, "output": '""', "verdict": "PASS", "blocked": "''"}],
+                                              "finish:a": [{"patch": "/p", "sha256": "s", "files": ["a.txt"], "tree": "tree-a",
+                                                            "verify_clean_exit": 0, "output": '""', "blocked": '""'}]})
+        self.assertEqual(self.labels(out), [
+            "prepare:a", "dispatch:a:r0", "impl:a:L0", "collect:a:r0", "gate:a:L0r0",
+            "review-open:a:r0", "review:a:r0:conformance", "review-close:a:r0", "finish:a"])
+        res = self.result(out, "a")
+        self.assertEqual((res["status"], res["reason"]), ("PASS", ""))
+        # Nested texts are read the same way; the loop passes the gate it read on in the result.
+        self.assertEqual((res["gate"]["blocked"], res["gate"]["tail"], res["gate"]["results"][0]["outcome"]), ("", "", ""))
+
+    def test_a_real_blocked_reason_in_a_relay_answer_still_blocks_with_that_reason(self):
+        answer = {**self.QUOTED_EMPTY_COLLECT, "blocked": "support_budget exhausted"}
+        out = self.run_flow(args(task("a")), {"collect:a:r0": [answer]})
+        self.assertNotIn("gate:a:L0r0", self.labels(out))
+        res = self.result(out, "a")
+        self.assertEqual((res["status"], res["reason"]), ("BLOCKED", "support_budget exhausted"))
+
+    def test_a_blocked_reason_that_contains_quote_marks_is_kept_unchanged(self):
+        for reason in ('"support_budget" exhausted', 'refused: "a"', '"budget exhausted"', "''x''", '" "-'):
+            with self.subTest(reason=reason):
+                out = self.run_flow(args(task("a")), {"collect:a:r0": [{**self.QUOTED_EMPTY_COLLECT, "blocked": reason}]})
+                res = self.result(out, "a")
+                self.assertEqual((res["status"], res["reason"]), ("BLOCKED", reason))
+
     def test_a_refused_dispatch_blocks_before_any_implementer(self):
         out = self.run_flow(args(task("a")), {"dispatch:a:r0": [{"exit_code": 1, "output": "pre_dispatch_changes"}]})
         self.assertEqual(self.labels(out), ["prepare:a", "dispatch:a:r0"])

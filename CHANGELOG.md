@@ -2,6 +2,22 @@
 
 All notable changes to the skill. The format follows Keep a Changelog; versions follow semantic versioning.
 
+## [0.13.1] - 2026-12-15
+
+A relay that wraps an empty text in quote marks no longer stops a task.
+
+### Fixed
+- The cheap relay agents that run the loop's mechanical steps are told to pass on the JSON a
+  command prints unchanged. In a live run one did not: the command printed eight empty text fields
+  (`"blocked": ""` among them) and the relay returned each as a text of two quote marks. The loop
+  took that `blocked` as a reason, so the task ended BLOCKED with the reason `""` before its gate
+  ran, and the gate had to be run by hand in a second launch. The loop now reads any text field of
+  a relayed answer that holds only quote marks and whitespace as empty, at every depth of the
+  answer, so such a task goes on to its gate as if the relay had copied the output correctly. Real
+  text is kept as it is, including a reason that starts, ends or is wrapped in quote marks.
+  Implementer reports and reviewer verdicts are not relayed and are read as before
+  (`references/authority.md`).
+
 ## [0.13.0] - 2026-12-14
 
 A passed task now brings back what its implementer left undone or asked, and the prompts after a
