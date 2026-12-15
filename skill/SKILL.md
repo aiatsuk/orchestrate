@@ -6,7 +6,7 @@ effort: high
 argument-hint: <task, plus repo path and branch when not the current one>
 disable-model-invocation: true
 metadata:
-  version: 0.13.1
+  version: 0.13.2
 ---
 
 # Orchestrate

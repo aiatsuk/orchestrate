@@ -2,6 +2,25 @@
 
 All notable changes to the skill. The format follows Keep a Changelog; versions follow semantic versioning.
 
+## [0.13.2] - 2026-12-15
+
+A relay that returns every text with its quote marks no longer sends a correct task to rework.
+
+### Fixed
+- A live run through the 0.13.1 loop showed the other half of the relay problem: in three of five
+  gate answers the relay returned every top-level text as its JSON token, so an empty text came back
+  as two quote marks and the commit hash and staged tree came back with a quote mark at each end.
+  0.13.1 emptied the quote-only texts, but the hash kept its quote marks, so the loop reported that
+  HEAD had moved from the starting commit to the same commit in quote marks, sent a correct task to
+  rework, got the same answer again and blocked it. Two of three good tasks stopped this way.
+- The loop now also reads a text of a relayed answer that is the JSON literal of a text as the text
+  it encodes, at every depth and again for a text wrapped twice; line breaks written as real
+  characters inside the quote marks count as escaped ones. A HEAD that really moved is still a
+  defect, and a wrapped `blocked` reason still blocks, now with the text inside the quote marks.
+  Every other text is kept as it is, including `"a" and "b"`, an unterminated quote and texts such
+  as `42` or `{"a": 1}`. Implementer reports and reviewer verdicts are read as before
+  (`references/authority.md`).
+
 ## [0.13.1] - 2026-12-15
 
 A relay that wraps an empty text in quote marks no longer stops a task.
